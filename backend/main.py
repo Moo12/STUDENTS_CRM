@@ -1,8 +1,6 @@
 import logging
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
-
 from backend.middleware.auth import SessionAuthMiddleware
 from backend.routers import ui, webhooks
 
