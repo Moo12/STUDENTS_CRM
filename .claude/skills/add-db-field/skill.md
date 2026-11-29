@@ -9,7 +9,21 @@ description: Full checklist for adding or modifying a field on a database model 
 | File | Purpose | Edit how |
 | --- | --- | --- |
 | `backend/models/lead.py` | **Source of truth** — SQLAlchemy ORM, drives Alembic migrations | Edit manually |
-| `schema.prisma` | Visual reference in Nimbalyst DataModelLM only | DataModelLM formatter owns it; it **cannot represent Prisma enums** — if you add an enum field it will be stripped by the formatter. Document enum fields in `backend/models/lead.py` comments instead. |
+| `schema.prisma` | Visual reference in Nimbalyst DataModelLM only | Owned by the DataModelLM formatter. **Cannot represent Prisma enums** — the formatter strips them on every save. Add plain (non-enum) fields via the Nimbalyst visual editor. For enum fields, document them only in `backend/models/lead.py`. |
+
+### Adding a field to schema.prisma (non-enum only)
+
+Open the file in Nimbalyst. The DataModelLM visual editor shows the entity diagram. Click the Student entity → "Add field" → enter name and type. Save from the editor so the formatter writes the file in its own format.
+
+Do **not** manually edit schema.prisma with the Edit/Write tool — the formatter hook will rewrite and may corrupt it.
+
+---
+
+## Related Skills
+
+- **n8n-webhook-contract** — if the new field is populated from a WhatsApp/n8n webhook, that skill has the payload envelope format and the Code node template to update.
+- **vps-docker-deploy** — for the deploy step (§9 below).
+- **git** — commit message conventions and branch strategy.
 
 ---
 

@@ -118,23 +118,28 @@ The tutoring agency bot sends a fixed-template Hebrew WhatsApp message. Parse it
 בבקשה ליצור קשר עם ההורה...
 ```
 
-**n8n Code node (JavaScript):**
+**n8n Code node (JavaScript) — current production version:**
 ```js
 const text = $input.first().json.body.data.message.conversation;
+
+if (!text) return [];
 
 const studentMatch = text.match(/הנה הפרטים של (.+?) \(כיתה (.+?)\)/);
 const subjectMatch = text.match(/מקצוע: (.+)/);
 const addressMatch = text.match(/כתובת: (.+)/);
 const parentMatch  = text.match(/הורה: (.+?) \| (\d+)/);
+const notesMatch   = text.match(/הערות: (.+)/);
 
-if (!studentMatch || !parentMatch) throw new Error('Message does not match agency_whatsapp template');
+if (!studentMatch || !parentMatch) return [];
 
-const rawPhone = parentMatch[2].trim();
-const phone_e164 = '+' + rawPhone.replace(/^00/, '');
+const phone_e164 = '+' + parentMatch[2].trim().replace(/^00/, '');
+const notes = notesMatch ? notesMatch[1].trim() : null;
+// "אונליין" in notes → online lesson; absence → face-to-face
+const lesson_type = (notes && notes.includes('אונליין')) ? 'online' : 'in_person';
 
 return [{
   json: {
-    source: 'agency_whatsapp',
+    source: 'lytner',
     event: 'new_lead',
     payload: {
       external_lead_id: null,
@@ -148,13 +153,16 @@ return [{
         grade: studentMatch[2].trim(),
         subject: subjectMatch ? subjectMatch[1].trim() : null,
         address: addressMatch ? addressMatch[1].trim() : null,
-        notes: null,
+        notes: notes,
+        lesson_type: lesson_type,
         custom_metadata: { raw_whatsapp_text: text },
       },
     },
   },
 }];
 ```
+
+**When adding new fields to the student payload** (e.g. a future `channel_preference`), follow the **add-db-field** skill to update the full backend stack alongside the Code node change.
 
 **Grade mapping** (Hebrew letter → numeric, stored in `custom_metadata` if needed):
 `א=1, ב=2, ג=3, ד=4, ה=5, ו=6, ז=7, ח=8, ט=9, י=10, יא=11, יב=12`
