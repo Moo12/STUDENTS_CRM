@@ -4,6 +4,16 @@ description: Configures Docker Compose, app-level session cookie auth, Alembic m
 ---
 # VPS & Docker Deployment Standards
 
+## 0. Server Access
+
+| Field | Value |
+| --- | --- |
+| SSH | `root@174.138.105.11` |
+| App URL | `https://crm.mottomation.com` |
+| Project dir | `/opt/tutor-crm` |
+
+Connect: `ssh root@174.138.105.11`
+
 ## 1. Docker Compose & Networking
 
 The full stack on the VPS consists of four containers, all on the `agency-net` Docker network:
