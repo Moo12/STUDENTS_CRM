@@ -70,7 +70,7 @@
             <span class="badge-dot"></span>
             {{ status_labels[student.status.value] }}
           </span>
-          {% if student.lesson_type and student.lesson_type.value != 'in_person' %}
+          {% if student.lesson_type %}
           <span style="font-size:0.6875rem; padding:0.125rem 0.5rem; border-radius:999px; border:1px solid {{ lesson_type_colors[student.lesson_type.value] }}; color:{{ lesson_type_colors[student.lesson_type.value] }};">
             {{ lesson_type_labels[student.lesson_type.value] }}
           </span>
