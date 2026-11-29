@@ -4,6 +4,8 @@ from typing import Optional
 
 from pydantic import BaseModel, field_validator
 
+from backend.models.lead import LessonType
+
 
 def normalize_phone_e164(raw: str) -> str:
     """Normalize any Israeli/international phone to strict E.164."""
@@ -32,6 +34,7 @@ class StudentIn(BaseModel):
     address: Optional[str] = None
     notes: Optional[str] = None
     lesson_rate: Optional[Decimal] = None
+    lesson_type: LessonType = LessonType.in_person
     custom_metadata: dict = {}
 
 

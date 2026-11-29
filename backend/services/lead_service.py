@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from datetime import timezone
 
-from backend.models.lead import Channel, Note, NoteKind, NoteSeverity, Parent, Source, Student, StudentStatus
+from backend.models.lead import Channel, LessonType, Note, NoteKind, NoteSeverity, Parent, Source, Student, StudentStatus
 from backend.schemas.lead import LeadPayload
 
 _SEVERITY_ORDER = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
@@ -59,6 +59,7 @@ async def _upsert_student(
             student.notes = payload.notes
         if payload.lesson_rate is not None:
             student.lesson_rate = payload.lesson_rate
+        student.lesson_type = payload.lesson_type
         student.custom_metadata = {**student.custom_metadata, **payload.custom_metadata}
         return student, False
 
@@ -71,6 +72,7 @@ async def _upsert_student(
         address=payload.address,
         notes=payload.notes,
         lesson_rate=payload.lesson_rate,
+        lesson_type=payload.lesson_type,
         status=StudentStatus.new,
         custom_metadata=payload.custom_metadata,
     )
@@ -119,6 +121,7 @@ async def create_lead_manual(
     lesson_rate: Optional[float],
     status: StudentStatus,
     channel_id: Optional[str] = None,
+    lesson_type: LessonType = LessonType.in_person,
 ) -> dict:
     async with db.begin():
         src_result = await db.execute(select(Source).where(Source.id == source_id))
@@ -147,6 +150,7 @@ async def create_lead_manual(
             address=address,
             notes=notes,
             lesson_rate=lesson_rate,
+            lesson_type=lesson_type,
             status=status,
             channel_id=channel_id or None,
         )
@@ -186,6 +190,7 @@ async def update_lead(
     lesson_rate: Optional[float],
     status: StudentStatus,
     channel_id: Optional[str] = None,
+    lesson_type: LessonType = LessonType.in_person,
 ) -> None:
     async with db.begin():
         s_result = await db.execute(select(Student).where(Student.id == student_id))
@@ -225,6 +230,7 @@ async def update_lead(
         student.address = address
         student.notes = notes
         student.lesson_rate = lesson_rate
+        student.lesson_type = lesson_type
         student.status = status
         student.source_id = source_id
         student.channel_id = channel_id or None

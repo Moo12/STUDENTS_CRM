@@ -2,6 +2,9 @@
 
 {% block title %}לידים — שיעורים{% endblock %}
 
+{% set lesson_type_labels = {"online": "אונליין", "in_person": "פנים אל פנים", "hybrid": "משולב"} %}
+{% set lesson_type_colors = {"online": "#6366f1", "in_person": "var(--text-faint)", "hybrid": "#f59e0b"} %}
+
 {% block content %}
 
 <div class="mb-5" style="display:flex; align-items:center; justify-content:space-between; gap:1rem;">
@@ -67,6 +70,11 @@
             <span class="badge-dot"></span>
             {{ status_labels[student.status.value] }}
           </span>
+          {% if student.lesson_type and student.lesson_type.value != 'in_person' %}
+          <span style="font-size:0.6875rem; padding:0.125rem 0.5rem; border-radius:999px; border:1px solid {{ lesson_type_colors[student.lesson_type.value] }}; color:{{ lesson_type_colors[student.lesson_type.value] }};">
+            {{ lesson_type_labels[student.lesson_type.value] }}
+          </span>
+          {% endif %}
           {% if student.subject %}
           <span style="font-size:0.75rem; color:var(--text-faint);">{{ student.subject }}</span>
           {% endif %}

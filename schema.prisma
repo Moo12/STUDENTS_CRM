@@ -13,6 +13,12 @@ enum StudentStatus {
   rejected
 }
 
+enum LessonType {
+  online
+  in_person
+  hybrid
+}
+
 // Lead origin — managed via UI (e.g. "agency_whatsapp", "website_form")
 model Source {
   id        String    @id @default(uuid())

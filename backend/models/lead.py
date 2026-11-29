@@ -28,6 +28,12 @@ class StudentStatus(str, PyEnum):
     rejected = "rejected"
 
 
+class LessonType(str, PyEnum):
+    online = "online"
+    in_person = "in_person"
+    hybrid = "hybrid"
+
+
 class NoteKind(str, PyEnum):
     note = "note"
     task = "task"
@@ -101,6 +107,9 @@ class Student(Base):
         String, ForeignKey("channels.id", ondelete="SET NULL"), nullable=True
     )
     lesson_rate: Mapped[Optional[float]] = mapped_column(Numeric(10, 2), nullable=True)
+    lesson_type: Mapped[LessonType] = mapped_column(
+        Enum(LessonType, name="lesson_type"), default=LessonType.in_person, nullable=False
+    )
     custom_metadata: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

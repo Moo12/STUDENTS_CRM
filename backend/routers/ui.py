@@ -11,7 +11,7 @@ from sqlalchemy.orm import selectinload
 from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import create_session_cookie, delete_session_cookie
-from backend.models.lead import Channel, NoteKind, NoteSeverity, Parent, Source, Student, StudentStatus
+from backend.models.lead import Channel, LessonType, NoteKind, NoteSeverity, Parent, Source, Student, StudentStatus
 from backend.schemas.lead import normalize_phone_e164
 from backend.services import lead_service
 
@@ -101,6 +101,7 @@ async def lead_create(
     lesson_rate: str = Form(""),
     status: str = Form("new"),
     channel_id: str = Form(""),
+    lesson_type: str = Form("in_person"),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -118,6 +119,7 @@ async def lead_create(
             lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
             status=StudentStatus(status),
             channel_id=channel_id.strip() or None,
+            lesson_type=LessonType(lesson_type),
         )
         return RedirectResponse(url="/", status_code=303)
     except Exception as e:
@@ -166,6 +168,7 @@ async def lead_update(
     lesson_rate: str = Form(""),
     status: str = Form("new"),
     channel_id: str = Form(""),
+    lesson_type: str = Form("in_person"),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -184,6 +187,7 @@ async def lead_update(
             lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
             status=StudentStatus(status),
             channel_id=channel_id.strip() or None,
+            lesson_type=LessonType(lesson_type),
         )
         return RedirectResponse(url="/", status_code=303)
     except Exception as e:
