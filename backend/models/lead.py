@@ -1,0 +1,135 @@
+import uuid
+from datetime import datetime
+from enum import Enum as PyEnum
+from typing import Optional
+
+from sqlalchemy import (
+    DateTime,
+    Enum,
+    ForeignKey,
+    JSON,
+    Numeric,
+    String,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class StudentStatus(str, PyEnum):
+    new = "new"
+    contacted = "contacted"
+    active = "active"
+    inactive = "inactive"
+    rejected = "rejected"
+
+
+class NoteKind(str, PyEnum):
+    note = "note"
+    task = "task"
+
+
+class NoteSeverity(str, PyEnum):
+    low = "low"
+    medium = "medium"
+    high = "high"
+    urgent = "urgent"
+
+
+class Source(Base):
+    __tablename__ = "sources"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    slug: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    students: Mapped[list["Student"]] = relationship("Student", back_populates="source")
+
+
+class Channel(Base):
+    __tablename__ = "channels"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    slug: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    students: Mapped[list["Student"]] = relationship("Student", back_populates="channel")
+
+
+class Parent(Base):
+    __tablename__ = "parents"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    phone_e164: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    email: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    students: Mapped[list["Student"]] = relationship(
+        "Student", back_populates="parent", cascade="all, delete-orphan"
+    )
+
+
+class Student(Base):
+    __tablename__ = "students"
+    __table_args__ = (
+        UniqueConstraint("parent_id", "name", "source_id", name="uq_student_parent_name_source"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    parent_id: Mapped[str] = mapped_column(
+        String, ForeignKey("parents.id", ondelete="CASCADE"), nullable=False
+    )
+    source_id: Mapped[str] = mapped_column(
+        String, ForeignKey("sources.id"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    grade: Mapped[str] = mapped_column(String, nullable=False)
+    subject: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    address: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    status: Mapped[StudentStatus] = mapped_column(
+        Enum(StudentStatus, name="student_status"), default=StudentStatus.new
+    )
+    channel_id: Mapped[Optional[str]] = mapped_column(
+        String, ForeignKey("channels.id", ondelete="SET NULL"), nullable=True
+    )
+    lesson_rate: Mapped[Optional[float]] = mapped_column(Numeric(10, 2), nullable=True)
+    custom_metadata: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    parent: Mapped["Parent"] = relationship("Parent", back_populates="students")
+    source: Mapped["Source"] = relationship("Source", back_populates="students")
+    channel: Mapped[Optional["Channel"]] = relationship("Channel", back_populates="students")
+    timeline: Mapped[list["Note"]] = relationship(
+        "Note", back_populates="student", cascade="all, delete-orphan"
+    )
+
+
+class Note(Base):
+    __tablename__ = "notes"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id: Mapped[str] = mapped_column(
+        String, ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    body: Mapped[str] = mapped_column(String, nullable=False)
+    kind: Mapped[NoteKind] = mapped_column(
+        Enum(NoteKind, name="note_kind"), default=NoteKind.note, nullable=False
+    )
+    severity: Mapped[Optional[NoteSeverity]] = mapped_column(
+        Enum(NoteSeverity, name="note_severity"), nullable=True
+    )
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    student: Mapped["Student"] = relationship("Student", back_populates="timeline")

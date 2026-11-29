@@ -1,0 +1,358 @@
+import secrets
+
+from fastapi import APIRouter, Depends, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from sqlalchemy.orm import selectinload
+
+from backend.config import settings
+from backend.database import get_db
+from backend.middleware.auth import create_session_cookie, delete_session_cookie
+from backend.models.lead import Channel, NoteKind, NoteSeverity, Parent, Source, Student, StudentStatus
+from backend.schemas.lead import normalize_phone_e164
+from backend.services import lead_service
+
+templates = Jinja2Templates(directory="backend/templates")
+router = APIRouter(tags=["ui"])
+
+
+@router.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request, error: str = ""):
+    return templates.TemplateResponse("login.html", {"request": request, "error": error})
+
+
+@router.post("/login")
+async def login(request: Request, password: str = Form(...)):
+    if not settings.app_password or not secrets.compare_digest(password, settings.app_password):
+        return templates.TemplateResponse(
+            "login.html",
+            {"request": request, "error": "סיסמה שגויה"},
+            status_code=401,
+        )
+    response = RedirectResponse(url="/", status_code=303)
+    create_session_cookie(response, secure=request.url.scheme == "https")
+    return response
+
+
+@router.post("/logout")
+async def logout():
+    response = RedirectResponse(url="/login", status_code=303)
+    delete_session_cookie(response)
+    return response
+
+
+@router.get("/", response_class=HTMLResponse)
+async def leads_list(request: Request, status: str = "", db: AsyncSession = Depends(get_db)):
+    query = (
+        select(Student, Parent, Source)
+        .join(Parent)
+        .join(Source)
+        .options(selectinload(Student.channel))
+    )
+    if status and status in [s.value for s in StudentStatus]:
+        query = query.where(Student.status == status)
+    query = query.order_by(Student.created_at.desc())
+
+    result = await db.execute(query)
+    rows = result.all()
+
+    leads = [{"student": s, "parent": p, "source": src} for s, p, src in rows]
+
+    return templates.TemplateResponse(
+        "leads.html",
+        {
+            "request": request,
+            "leads": leads,
+            "active_status": status,
+            "statuses": ["new", "contacted", "active", "inactive", "rejected"],
+        },
+    )
+
+
+# ── Lead CRUD ─────────────────────────────────────────────────────────────────
+
+@router.get("/leads/new", response_class=HTMLResponse)
+async def lead_new_page(request: Request, db: AsyncSession = Depends(get_db)):
+    sources = await lead_service.list_sources(db)
+    channels = await lead_service.list_channels(db)
+    is_htmx = request.headers.get("HX-Request") == "true"
+    return templates.TemplateResponse(
+        "lead_form_partial.html" if is_htmx else "lead_form.html",
+        {"request": request, "sources": sources, "channels": channels,
+         "student": None, "parent": None, "action_url": "/leads/new", "error": None},
+    )
+
+
+@router.post("/leads/new")
+async def lead_create(
+    request: Request,
+    source_id: str = Form(...),
+    parent_name: str = Form(...),
+    parent_phone: str = Form(...),
+    parent_email: str = Form(""),
+    student_name: str = Form(...),
+    grade: str = Form(...),
+    subject: str = Form(""),
+    address: str = Form(""),
+    notes: str = Form(""),
+    lesson_rate: str = Form(""),
+    status: str = Form("new"),
+    channel_id: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await lead_service.create_lead_manual(
+            db,
+            source_id=source_id,
+            parent_name=parent_name.strip(),
+            phone_e164=normalize_phone_e164(parent_phone),
+            parent_email=parent_email.strip() or None,
+            student_name=student_name.strip(),
+            grade=grade.strip(),
+            subject=subject.strip() or None,
+            address=address.strip() or None,
+            notes=notes.strip() or None,
+            lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
+            status=StudentStatus(status),
+            channel_id=channel_id.strip() or None,
+        )
+        return RedirectResponse(url="/", status_code=303)
+    except Exception as e:
+        sources = await lead_service.list_sources(db)
+        channels = await lead_service.list_channels(db)
+        return templates.TemplateResponse("lead_form.html", {
+            "request": request,
+            "sources": sources,
+            "channels": channels,
+            "student": None,
+            "parent": None,
+            "action_url": "/leads/new",
+            "error": str(e),
+        }, status_code=400)
+
+
+@router.get("/leads/{student_id}/edit", response_class=HTMLResponse)
+async def lead_edit_page(request: Request, student_id: str, db: AsyncSession = Depends(get_db)):
+    lead = await lead_service.get_lead(db, student_id)
+    if not lead:
+        return RedirectResponse(url="/", status_code=303)
+    sources = await lead_service.list_sources(db)
+    channels = await lead_service.list_channels(db)
+    is_htmx = request.headers.get("HX-Request") == "true"
+    return templates.TemplateResponse(
+        "lead_form_partial.html" if is_htmx else "lead_form.html",
+        {"request": request, "sources": sources, "channels": channels,
+         "student": lead["student"], "parent": lead["parent"],
+         "action_url": f"/leads/{student_id}/edit", "error": None},
+    )
+
+
+@router.post("/leads/{student_id}/edit")
+async def lead_update(
+    request: Request,
+    student_id: str,
+    source_id: str = Form(...),
+    parent_name: str = Form(...),
+    parent_phone: str = Form(...),
+    parent_email: str = Form(""),
+    student_name: str = Form(...),
+    grade: str = Form(...),
+    subject: str = Form(""),
+    address: str = Form(""),
+    notes: str = Form(""),
+    lesson_rate: str = Form(""),
+    status: str = Form("new"),
+    channel_id: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await lead_service.update_lead(
+            db,
+            student_id=student_id,
+            source_id=source_id,
+            parent_name=parent_name.strip(),
+            phone_e164=normalize_phone_e164(parent_phone),
+            parent_email=parent_email.strip() or None,
+            student_name=student_name.strip(),
+            grade=grade.strip(),
+            subject=subject.strip() or None,
+            address=address.strip() or None,
+            notes=notes.strip() or None,
+            lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
+            status=StudentStatus(status),
+            channel_id=channel_id.strip() or None,
+        )
+        return RedirectResponse(url="/", status_code=303)
+    except Exception as e:
+        lead = await lead_service.get_lead(db, student_id)
+        sources = await lead_service.list_sources(db)
+        channels = await lead_service.list_channels(db)
+        return templates.TemplateResponse("lead_form.html", {
+            "request": request,
+            "sources": sources,
+            "channels": channels,
+            "student": lead["student"] if lead else None,
+            "parent": lead["parent"] if lead else None,
+            "action_url": f"/leads/{student_id}/edit",
+            "error": str(e),
+        }, status_code=400)
+
+
+@router.post("/leads/{student_id}/delete")
+async def lead_delete(student_id: str, db: AsyncSession = Depends(get_db)):
+    await lead_service.delete_lead(db, student_id)
+    return RedirectResponse(url="/", status_code=303)
+
+
+# ── Sources admin ─────────────────────────────────────────────────────────────
+
+@router.get("/admin/sources", response_class=HTMLResponse)
+async def admin_sources_page(request: Request, error: str = "", db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(Source, func.count(Student.id).label("student_count"))
+        .outerjoin(Student, Student.source_id == Source.id)
+        .group_by(Source.id)
+        .order_by(Source.name)
+    )
+    sources = [{"source": src, "student_count": count} for src, count in result.all()]
+    return templates.TemplateResponse("admin_sources.html", {
+        "request": request,
+        "sources": sources,
+        "error": error,
+    })
+
+
+@router.post("/admin/sources")
+async def admin_source_create(
+    name: str = Form(...),
+    slug: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await lead_service.create_source(db, name=name.strip(), slug=slug.strip().lower())
+    except ValueError as e:
+        return RedirectResponse(url=f"/admin/sources?error={e}", status_code=303)
+    return RedirectResponse(url="/admin/sources", status_code=303)
+
+
+@router.post("/admin/sources/{source_id}/edit")
+async def admin_source_update(
+    source_id: str,
+    name: str = Form(...),
+    slug: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await lead_service.update_source(db, source_id=source_id, name=name.strip(), slug=slug.strip().lower())
+    except ValueError as e:
+        return RedirectResponse(url=f"/admin/sources?error={e}", status_code=303)
+    return RedirectResponse(url="/admin/sources", status_code=303)
+
+
+@router.post("/admin/sources/{source_id}/delete")
+async def admin_source_delete(source_id: str, db: AsyncSession = Depends(get_db)):
+    try:
+        await lead_service.delete_source(db, source_id)
+    except ValueError as e:
+        return RedirectResponse(url=f"/admin/sources?error={e}", status_code=303)
+    return RedirectResponse(url="/admin/sources", status_code=303)
+
+
+# ── Channels admin ─────────────────────────────────────────────────────────────
+
+@router.get("/admin/channels", response_class=HTMLResponse)
+async def admin_channels_page(request: Request, error: str = "", db: AsyncSession = Depends(get_db)):
+    result = await db.execute(
+        select(Channel, func.count(Student.id).label("student_count"))
+        .outerjoin(Student, Student.channel_id == Channel.id)
+        .group_by(Channel.id)
+        .order_by(Channel.name)
+    )
+    channels = [{"channel": ch, "student_count": count} for ch, count in result.all()]
+    return templates.TemplateResponse("admin_channels.html", {
+        "request": request,
+        "channels": channels,
+        "error": error,
+    })
+
+
+@router.post("/admin/channels")
+async def admin_channel_create(
+    name: str = Form(...),
+    slug: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await lead_service.create_channel(db, name=name.strip(), slug=slug.strip().lower())
+    except ValueError as e:
+        return RedirectResponse(url=f"/admin/channels?error={e}", status_code=303)
+    return RedirectResponse(url="/admin/channels", status_code=303)
+
+
+@router.post("/admin/channels/{channel_id}/edit")
+async def admin_channel_update(
+    channel_id: str,
+    name: str = Form(...),
+    slug: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        await lead_service.update_channel(db, channel_id=channel_id, name=name.strip(), slug=slug.strip().lower())
+    except ValueError as e:
+        return RedirectResponse(url=f"/admin/channels?error={e}", status_code=303)
+    return RedirectResponse(url="/admin/channels", status_code=303)
+
+
+@router.post("/admin/channels/{channel_id}/delete")
+async def admin_channel_delete(channel_id: str, db: AsyncSession = Depends(get_db)):
+    try:
+        await lead_service.delete_channel(db, channel_id)
+    except ValueError as e:
+        return RedirectResponse(url=f"/admin/channels?error={e}", status_code=303)
+    return RedirectResponse(url="/admin/channels", status_code=303)
+
+
+# ── Student detail + notes ────────────────────────────────────────────────────
+
+@router.get("/leads/{student_id}", response_class=HTMLResponse)
+async def student_detail(request: Request, student_id: str, db: AsyncSession = Depends(get_db)):
+    detail = await lead_service.get_student_detail(db, student_id)
+    if not detail:
+        return RedirectResponse(url="/", status_code=303)
+    return templates.TemplateResponse("student_detail.html", {
+        "request": request,
+        **detail,
+    })
+
+
+@router.post("/leads/{student_id}/notes")
+async def note_add(
+    student_id: str,
+    body: str = Form(...),
+    kind: str = Form("note"),
+    severity: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+):
+    await lead_service.add_note(
+        db,
+        student_id=student_id,
+        body=body.strip(),
+        kind=NoteKind(kind),
+        severity=NoteSeverity(severity) if severity else None,
+    )
+    return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+
+
+@router.post("/leads/{student_id}/notes/{note_id}/resolve")
+async def note_resolve(student_id: str, note_id: str, db: AsyncSession = Depends(get_db)):
+    await lead_service.toggle_note_resolved(db, note_id)
+    return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+
+
+@router.post("/leads/{student_id}/notes/{note_id}/delete")
+async def note_delete(student_id: str, note_id: str, db: AsyncSession = Depends(get_db)):
+    await lead_service.delete_note(db, note_id)
+    return RedirectResponse(url=f"/leads/{student_id}", status_code=303)

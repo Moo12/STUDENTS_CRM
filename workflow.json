@@ -1,0 +1,81 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "e2cd5963-dba9-43bf-a9bb-ac60fa688862",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "e1a4fd55-a6ce-4b2e-a75c-94ac30791105",
+      "name": "Webhook",
+      "webhookId": "e2cd5963-dba9-43bf-a9bb-ac60fa688862"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b986b7c1-95c1-4464-8e3b-2b057df10ffa",
+              "leftValue": "={{ $json.body.data.key.remoteJid }}",
+              "rightValue": "972552957146@s.whatsapp.net",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "9e375e33-95ef-4436-9b9d-33fd105ad303",
+      "name": "Filter"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "708dc28e-e75c-4bd0-b542-5ab238a8fc46",
+  "meta": {
+    "instanceId": "056e3fd7253eb15c9319d66e553c7044c338261587a88b2e2c3c734f3153b1ac"
+  },
+  "nodeGroups": [],
+  "id": "iKPkpJcNgElkkXbW",
+  "tags": []
+}

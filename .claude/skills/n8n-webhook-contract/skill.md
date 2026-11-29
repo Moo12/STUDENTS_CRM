@@ -61,6 +61,48 @@ Full request:
 
 ## 5. `agency_whatsapp` — n8n Parsing Logic
 
+### Evolution API → n8n Payload Structure
+
+Evolution API POSTs to n8n with this envelope (access via `$json.body.*`):
+
+```json
+{
+  "body": {
+    "event": "messages.upsert",
+    "instance": "tutor-crm",
+    "data": {
+      "key": {
+        "remoteJid": "120363401533010670@g.us",
+        "fromMe": false,
+        "participantAlt": "972528977722@s.whatsapp.net"
+      },
+      "pushName": "Sender Name",
+      "messageType": "conversation",
+      "message": {
+        "conversation": "<the text content>"
+      }
+    },
+    "sender": "972522574817@s.whatsapp.net"
+  }
+}
+```
+
+**Key paths:**
+- Text content: `$json.body.data.message.conversation`
+- Group/chat JID: `$json.body.data.key.remoteJid`
+- Message type: `$json.body.data.messageType` (`"conversation"` = text)
+- Actual sender in group: `$json.body.data.key.participantAlt`
+
+### n8n Workflow Nodes (after Webhook trigger)
+
+**Node 1 — IF: filter to agency chat only**
+- Value 1: `{{ $json.body.data.key.remoteJid }}`
+- Equals: `120363401533010670@g.us` (the agency group JID)
+- True branch → Code node. False branch → nothing (drop).
+- No second filter needed: non-text messages won't match the regex and the Code node will throw, stopping execution.
+
+**Node 2 — Code node: parse agency template**
+
 The tutoring agency bot sends a fixed-template Hebrew WhatsApp message. Parse it in n8n using a **Code node** (no LLM needed):
 
 **Input message example:**
@@ -78,7 +120,7 @@ The tutoring agency bot sends a fixed-template Hebrew WhatsApp message. Parse it
 
 **n8n Code node (JavaScript):**
 ```js
-const text = $input.first().json.message;
+const text = $input.first().json.body.data.message.conversation;
 
 const studentMatch = text.match(/הנה הפרטים של (.+?) \(כיתה (.+?)\)/);
 const subjectMatch = text.match(/מקצוע: (.+)/);
@@ -129,4 +171,33 @@ Store the raw Hebrew grade string in `student.grade` and add `student.grade_nume
 Ingest endpoint must return:
 ```json
 { "status": "created" | "updated", "student_id": "<uuid>", "parent_id": "<uuid>" }
+```
+
+## 6. n8n Workflow Registry
+
+All workflows live at `https://welder.mottomation.com`. Internal callers (CRM container) use `http://n8n-welder:5678`.
+
+| Workflow | Direction | Production URL | Env Var | Status |
+| --- | --- | --- | --- | --- |
+| **WhatsApp Lead Ingest** | Evolution API → n8n → CRM | `/webhook/e2cd5963-dba9-43bf-a9bb-ac60fa688862` | — | ✅ Active |
+| **Send WhatsApp Message** | CRM → n8n → Evolution API | `/webhook/send_whatsapp` | `N8N_WEBHOOK_URL_SEND_WHATSAPP` | ✅ Active |
+
+### Send WhatsApp Message — contract
+
+CRM POSTs to `N8N_WEBHOOK_URL_SEND_WHATSAPP` with:
+```json
+{
+  "source": "crm",
+  "event": "send_whatsapp",
+  "payload": {
+    "phone": "+972501234567",
+    "message": "Free-text message string"
+  }
+}
+```
+n8n strips the `+` and calls `POST http://evolution-api:8080/message/sendText/tutor-crm` with `{ "number": "972501234567", "text": "..." }`.
+
+Add to `.env.example`:
+```
+N8N_WEBHOOK_URL_SEND_WHATSAPP=http://n8n-welder:5678/webhook/send_whatsapp
 ```

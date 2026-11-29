@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}{{ "עריכת ליד" if student else "ליד חדש" }} — CRM{% endblock %}
+
+{% block content %}
+
+<div class="mb-6 flex items-center gap-3">
+  <a href="/" class="text-sm text-gray-400 hover:text-gray-600">→ חזרה</a>
+  <h2 class="text-lg font-semibold text-gray-800">{{ "עריכת ליד" if student else "ליד חדש" }}</h2>
+</div>
+
+<form method="post" action="{{ action_url }}" class="space-y-5">
+
+  {% if error %}
+  <div class="bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg px-4 py-3">{{ error }}</div>
+  {% endif %}
+
+  {# Source #}
+  <div class="bg-white rounded-xl border border-gray-200 p-5">
+    <h3 class="font-medium text-gray-700 mb-4 text-sm">מקור</h3>
+    <div>
+      <label class="block text-sm font-medium text-gray-700 mb-1">מקור הליד *</label>
+      <select name="source_id" required
+        class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+        <option value="">בחר מקור...</option>
+        {% for source in sources %}
+        <option value="{{ source.id }}" {% if student and student.source_id == source.id %}selected{% endif %}>
+          {{ source.name }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+
+  {# Parent #}
+  <div class="bg-white rounded-xl border border-gray-200 p-5">
+    <h3 class="font-medium text-gray-700 mb-4 text-sm">הורה</h3>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">שם ההורה *</label>
+        <input type="text" name="parent_name" required
+          value="{{ parent.name if parent else '' }}"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">טלפון *</label>
+        <input type="tel" name="parent_phone" required dir="ltr"
+          value="{{ parent.phone_e164 if parent else '' }}"
+          placeholder="050-0000000"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div class="sm:col-span-2">
+        <label class="block text-sm font-medium text-gray-700 mb-1">אימייל</label>
+        <input type="email" name="parent_email" dir="ltr"
+          value="{{ parent.email or '' if parent else '' }}"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+    </div>
+  </div>
+
+  {# Student #}
+  <div class="bg-white rounded-xl border border-gray-200 p-5">
+    <h3 class="font-medium text-gray-700 mb-4 text-sm">תלמיד</h3>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">שם התלמיד *</label>
+        <input type="text" name="student_name" required
+          value="{{ student.name if student else '' }}"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">כיתה *</label>
+        <input type="text" name="grade" required
+          value="{{ student.grade if student else '' }}"
+          placeholder="ח׳"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">מקצוע</label>
+        <input type="text" name="subject"
+          value="{{ student.subject or '' if student else '' }}"
+          placeholder="מתמטיקה"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">מחיר לשיעור (₪)</label>
+        <input type="number" name="lesson_rate" step="1" min="0"
+          value="{{ student.lesson_rate | int if student and student.lesson_rate else '' }}"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">סטטוס</label>
+        {% set status_labels = {"new": "חדש", "contacted": "פנינו", "active": "פעיל", "inactive": "לא פעיל", "rejected": "נדחה"} %}
+        <select name="status"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          {% for s, label in status_labels.items() %}
+          <option value="{{ s }}" {% if student and student.status.value == s %}selected{% elif not student and s == "new" %}selected{% endif %}>
+            {{ label }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="sm:col-span-2">
+        <label class="block text-sm font-medium text-gray-700 mb-1">כתובת</label>
+        <input type="text" name="address"
+          value="{{ student.address or '' if student else '' }}"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+      </div>
+      <div class="sm:col-span-2">
+        <label class="block text-sm font-medium text-gray-700 mb-1">הערות</label>
+        <textarea name="notes" rows="3"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">{{ student.notes or '' if student else '' }}</textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="flex gap-3">
+    <button type="submit"
+      class="bg-blue-600 hover:bg-blue-700 text-white font-medium px-6 py-2.5 rounded-lg text-sm transition-colors">
+      {{ "שמור שינויים" if student else "הוסף ליד" }}
+    </button>
+    <a href="/"
+      class="bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 font-medium px-6 py-2.5 rounded-lg text-sm transition-colors">
+      ביטול
+    </a>
+  </div>
+
+</form>
+
+{% endblock %}

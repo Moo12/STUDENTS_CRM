@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}ניהול מקורות — שיעורים{% endblock %}
+
+{% block content %}
+
+<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; gap:1rem;">
+  <div style="display:flex; align-items:center; gap:0.75rem;">
+    <a href="/" style="display:flex; align-items:center; justify-content:center; width:30px; height:30px; background:var(--surface-2); border:1px solid var(--border); border-radius:8px; color:var(--text-muted); text-decoration:none; transition:all 0.15s; flex-shrink:0;"
+      onmouseover="this.style.color='var(--text)'; this.style.borderColor='var(--text-faint)'"
+      onmouseout="this.style.color='var(--text-muted)'; this.style.borderColor='var(--border)'">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+    </a>
+    <h2 style="font-size:1.125rem; font-weight:700; color:var(--text); letter-spacing:-0.02em;">מקורות לידים</h2>
+  </div>
+</div>
+
+{% if error %}
+<div class="alert-error" style="margin-bottom:1rem;">{{ error }}</div>
+{% endif %}
+
+{# Add source form — collapsible #}
+<div x-data="{ open: false }" style="margin-bottom:1.25rem;">
+  <button @click="open = !open"
+    :class="open ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm'"
+    style="display:flex; align-items:center; gap:0.3rem;">
+    <svg x-show="!open" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+    <svg x-show="open" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    <span x-text="open ? 'ביטול' : 'הוסף מקור'"></span>
+  </button>
+
+  <div x-show="open" x-transition class="card" style="padding:1.125rem; margin-top:0.75rem;">
+    <form method="post" action="/admin/sources"
+      style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:flex-end;">
+      <div style="flex:1; min-width:160px;">
+        <label class="field-label">שם תצוגה</label>
+        <input type="text" name="name" required placeholder="WhatsApp" class="field">
+      </div>
+      <div style="flex:1; min-width:160px;">
+        <label class="field-label">כינוי (slug)</label>
+        <input type="text" name="slug" required placeholder="whatsapp" dir="ltr"
+          pattern="[a-z0-9_\-]+" title="אותיות קטנות, מספרים, מקף או קו תחתון"
+          class="field" style="font-family:'Courier New',monospace; letter-spacing:0.02em;">
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">שמור</button>
+    </form>
+  </div>
+</div>
+
+{# Sources table #}
+{% if sources %}
+<div class="table-wrap">
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>שם</th>
+        <th>כינוי</th>
+        <th style="width:5rem; text-align:center;">לידים</th>
+        <th style="width:7rem;"></th>
+      </tr>
+    </thead>
+    {% for row in sources %}
+    <tbody x-data="{ editing: false }">
+      <tr x-show="!editing">
+        <td style="color:var(--text); font-weight:500;">{{ row.source.name }}</td>
+        <td><span class="slug-tag" dir="ltr">{{ row.source.slug }}</span></td>
+        <td style="text-align:center;">
+          <span class="count-chip">{{ row.student_count }}</span>
+        </td>
+        <td>
+          <div style="display:flex; gap:0.25rem; justify-content:flex-end;">
+            <button @click="editing = true" class="btn btn-muted btn-sm">עריכה</button>
+            {% if row.student_count == 0 %}
+            <form method="post" action="/admin/sources/{{ row.source.id }}/delete"
+              onsubmit="return confirm('למחוק את המקור {{ row.source.name }}?')">
+              <button type="submit" class="btn btn-danger btn-sm">מחיקה</button>
+            </form>
+            {% else %}
+            <span class="btn btn-sm" style="color:var(--text-faint); cursor:not-allowed; opacity:0.5; background:transparent; border:none; padding:0.3125rem 0.75rem;" title="יש לידים מקושרים">מחיקה</span>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      <tr x-show="editing" x-cloak style="background:var(--surface-2);">
+        <td colspan="4" style="padding:0.75rem 1rem;">
+          <form method="post" action="/admin/sources/{{ row.source.id }}/edit"
+            style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+            <input type="text" name="name" value="{{ row.source.name }}" required
+              class="field" style="flex:1; min-width:140px;">
+            <input type="text" name="slug" value="{{ row.source.slug }}" required dir="ltr"
+              pattern="[a-z0-9_\-]+"
+              class="field" style="flex:1; min-width:140px; font-family:'Courier New',monospace; letter-spacing:0.02em;">
+            <div style="display:flex; gap:0.375rem;">
+              <button type="submit" class="btn btn-primary btn-sm">שמור</button>
+              <button type="button" @click="editing = false" class="btn btn-ghost btn-sm">ביטול</button>
+            </div>
+          </form>
+        </td>
+      </tr>
+    </tbody>
+    {% endfor %}
+  </table>
+</div>
+
+{% else %}
+<div style="text-align:center; padding:5rem 1rem;">
+  <div style="width:48px; height:48px; margin:0 auto 0.875rem; background:var(--surface-2); border:1px solid var(--border); border-radius:14px; display:flex; align-items:center; justify-content:center; color:var(--text-faint);">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="3"/></svg>
+  </div>
+  <p style="font-size:0.875rem; color:var(--text-muted);">אין מקורות עדיין</p>
+  <p style="font-size:0.8125rem; color:var(--text-faint); margin-top:0.25rem;">הוסף את הראשון למעלה</p>
+</div>
+{% endif %}
+
+{% endblock %}

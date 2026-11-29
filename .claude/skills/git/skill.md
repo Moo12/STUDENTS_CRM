@@ -2,7 +2,6 @@
 name: git
 description: Git workflow, commit conventions, and branch strategy for the tutoring CRM. Use whenever committing, branching, pushing, or reviewing git history in this project.
 ---
-
 # Git Practices — Tutoring CRM
 
 ## Repository
@@ -22,7 +21,7 @@ If you accidentally stage one of these, unstage immediately: `git reset HEAD <fi
 ## Branch Strategy
 
 | Branch | Purpose |
-|---|---|
+| --- | --- |
 | `main` | Always deployable. Direct commits only for single-line fixes or doc changes. |
 | `feat/<slug>` | New features (e.g., `feat/lead-ingest-webhook`) |
 | `fix/<slug>` | Bug fixes (e.g., `fix/phone-normalization`) |

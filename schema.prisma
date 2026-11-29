@@ -1,0 +1,58 @@
+// @nimbalyst {"viewport":{"x":-47.77037779204176,"y":160.1981018000007,"zoom":0.795463523114486},"positions":{"Source":{"x":100,"y":100},"Parent":{"x":500,"y":100},"Student":{"x":900,"y":100}},"entityViewMode":"standard"}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum StudentStatus {
+  new
+  contacted
+  active
+  inactive
+  rejected
+}
+
+// Lead origin — managed via UI (e.g. "agency_whatsapp", "website_form")
+model Source {
+  id        String    @id @default(uuid())
+  slug      String    @unique
+  name      String
+  createdAt DateTime  @default(now())
+  students  Student[]
+}
+
+// Parent/guardian — deduplicated by phoneE164
+model Parent {
+  id        String    @id @default(uuid())
+  name      String
+  /// Normalized E.164 phone number — primary dedup key
+  phoneE164 String    @unique
+  email     String?
+  createdAt DateTime  @default(now())
+  students  Student[]
+}
+
+// Student/lead — deduplicated by (parentId, name, sourceId) to allow siblings
+model Student {
+  id             String        @id @default(uuid())
+  parent         Parent        @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  parentId       String
+  source         Source        @relation(fields: [sourceId], references: [id])
+  sourceId       String
+  name           String
+  /// Raw Hebrew grade string: "א"–"יב"
+  grade          String
+  subject        String?
+  address        String?
+  notes          String?
+  status         StudentStatus @default(new)
+  /// Hourly lesson rate in ILS
+  lessonRate     Decimal?
+  /// Source-specific extras: raw_whatsapp_text, grade_numeric, etc.
+  customMetadata Json
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@unique([parentId, name, sourceId])
+}

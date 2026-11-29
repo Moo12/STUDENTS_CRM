@@ -1,0 +1,124 @@
+<script>
+  document.getElementById('modal-title-display').textContent = "{{ 'עריכת ליד' if student else 'ליד חדש' }}";
+</script>
+<div style="padding-bottom:0.25rem;">
+
+  {% if error %}
+  <div class="alert-error" style="margin-bottom:1rem;">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="{{ action_url }}" style="display:flex; flex-direction:column; gap:1rem;">
+
+    {# Source + Channel — side by side #}
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.625rem;">
+      <div>
+        <label class="field-label">מקור <span style="color:var(--accent);">*</span></label>
+        <select name="source_id" required class="field">
+          <option value="">בחר מקור...</option>
+          {% for source in sources %}
+          <option value="{{ source.id }}" {% if student and student.source_id == source.id %}selected{% endif %}>
+            {{ source.name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="field-label">ערוץ</label>
+        <select name="channel_id" class="field">
+          <option value="">—</option>
+          {% for channel in channels %}
+          <option value="{{ channel.id }}" {% if student and student.channel_id == channel.id %}selected{% endif %}>
+            {{ channel.name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    {# Parent section #}
+    <div>
+      <span class="label-section" style="margin-bottom:0.75rem;">הורה</span>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.625rem; margin-top:0.625rem;">
+        <div>
+          <label class="field-label">שם <span style="color:var(--accent);">*</span></label>
+          <input type="text" name="parent_name" required value="{{ parent.name if parent else '' }}"
+            class="field">
+        </div>
+        <div>
+          <label class="field-label">טלפון <span style="color:var(--accent);">*</span></label>
+          <input type="tel" name="parent_phone" required dir="ltr"
+            value="{{ parent.phone_e164 if parent else '' }}" placeholder="050-0000000"
+            class="field">
+        </div>
+        <div style="grid-column:span 2;">
+          <label class="field-label">אימייל</label>
+          <input type="email" name="parent_email" dir="ltr"
+            value="{{ parent.email or '' if parent else '' }}"
+            class="field">
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    {# Student section #}
+    <div>
+      <span class="label-section" style="margin-bottom:0.75rem;">תלמיד</span>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.625rem; margin-top:0.625rem;">
+        <div>
+          <label class="field-label">שם <span style="color:var(--accent);">*</span></label>
+          <input type="text" name="student_name" required value="{{ student.name if student else '' }}"
+            class="field">
+        </div>
+        <div>
+          <label class="field-label">כיתה <span style="color:var(--accent);">*</span></label>
+          <input type="text" name="grade" required value="{{ student.grade if student else '' }}" placeholder="ח׳"
+            class="field">
+        </div>
+        <div>
+          <label class="field-label">מקצוע</label>
+          <input type="text" name="subject" value="{{ student.subject or '' if student else '' }}" placeholder="מתמטיקה"
+            class="field">
+        </div>
+        <div>
+          <label class="field-label">מחיר לשיעור (₪)</label>
+          <input type="number" name="lesson_rate" step="1" min="0"
+            value="{{ student.lesson_rate | int if student and student.lesson_rate else '' }}"
+            class="field">
+        </div>
+        <div>
+          <label class="field-label">סטטוס</label>
+          {% set status_labels = {"new": "חדש", "contacted": "פנינו", "active": "פעיל", "inactive": "לא פעיל", "rejected": "נדחה"} %}
+          <select name="status" class="field">
+            {% for s, label in status_labels.items() %}
+            <option value="{{ s }}" {% if student and student.status.value == s %}selected{% elif not student and s == "new" %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label class="field-label">כתובת</label>
+          <input type="text" name="address" value="{{ student.address or '' if student else '' }}"
+            class="field">
+        </div>
+        <div style="grid-column:span 2;">
+          <label class="field-label">הערות</label>
+          <textarea name="notes" rows="2" class="field" style="resize:none;">{{ student.notes or '' if student else '' }}</textarea>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex; gap:0.5rem; padding-top:0.25rem;">
+      <button type="submit" class="btn btn-primary">
+        {{ "שמור שינויים" if student else "הוסף ליד" }}
+      </button>
+      <button type="button"
+        onclick="window.dispatchEvent(new CustomEvent('close-modal'))"
+        class="btn btn-secondary">
+        ביטול
+      </button>
+    </div>
+
+  </form>
+</div>

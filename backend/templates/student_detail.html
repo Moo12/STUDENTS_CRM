@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+
+{% block title %}{{ student.name }} — שיעורים{% endblock %}
+
+{% block content %}
+
+{% set status_labels = {"new": "חדש", "contacted": "פנינו", "active": "פעיל", "inactive": "לא פעיל", "rejected": "נדחה"} %}
+{% set sev_labels = {"urgent": "דחוף", "high": "גבוהה", "medium": "בינונית", "low": "נמוכה"} %}
+
+{# Back link #}
+<div style="margin-bottom:1.125rem;">
+  <a href="/" style="font-size:0.8125rem; color:var(--text-faint); text-decoration:none; display:inline-flex; align-items:center; gap:0.3rem; transition:color 0.15s;"
+    onmouseover="this.style.color='var(--text-muted)'" onmouseout="this.style.color='var(--text-faint)'">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+    חזרה ללידים
+  </a>
+</div>
+
+{# Student + parent card #}
+<div class="card" style="padding:1.25rem; margin-bottom:1rem;">
+  <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:1rem;">
+    <div style="min-width:0; flex:1;">
+      <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.375rem;">
+        <h2 style="font-size:1.1875rem; font-weight:700; color:var(--text); letter-spacing:-0.02em;">{{ student.name }}</h2>
+        <span class="badge badge-{{ student.status.value }}">
+          <span class="badge-dot"></span>
+          {{ status_labels[student.status.value] }}
+        </span>
+        {% if student.subject %}
+        <span style="font-size:0.8125rem; color:var(--text-muted);">{{ student.subject }}</span>
+        {% endif %}
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:0.25rem 1rem; font-size:0.8125rem; color:var(--text-muted);">
+        {% if student.grade %}<span>כיתה {{ student.grade }}</span>{% endif %}
+        {% if student.lesson_rate %}<span>{{ student.lesson_rate | int }}₪ / שיעור</span>{% endif %}
+        <span style="color:var(--text-faint);">{{ source.name }}</span>
+        {% if student.channel %}<span style="color:var(--text-faint);">{{ student.channel.name }}</span>{% endif %}
+      </div>
+      {% if student.address %}
+      <div style="margin-top:0.25rem; font-size:0.75rem; color:var(--text-faint);">{{ student.address }}</div>
+      {% endif %}
+    </div>
+    <button hx-get="/leads/{{ student.id }}/edit" hx-target="#modal-body" hx-swap="innerHTML"
+      class="btn btn-secondary btn-sm" style="flex-shrink:0;">עריכה</button>
+  </div>
+
+  {% if student.notes %}
+  <div style="margin-top:0.75rem; font-size:0.8125rem; color:var(--text-muted); background:var(--surface-2); border-radius:9px; padding:0.625rem 0.875rem; border:1px solid var(--border-light);">
+    {{ student.notes }}
+  </div>
+  {% endif %}
+
+  <div style="margin-top:0.875rem; padding-top:0.875rem; border-top:1px solid var(--border-light); display:flex; flex-wrap:wrap; gap:0.25rem 1.25rem; font-size:0.875rem;">
+    <span style="font-weight:600; color:var(--text);">{{ parent.name }}</span>
+    <a href="tel:{{ parent.phone_e164 }}" class="phone-num"
+      style="color:var(--accent); text-decoration:none; opacity:0.85; transition:opacity 0.15s;"
+      onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='0.85'"
+      dir="ltr">{{ parent.phone_e164 }}</a>
+    {% if parent.email %}
+    <a href="mailto:{{ parent.email }}"
+      style="color:var(--text-muted); text-decoration:none; font-size:0.8125rem; transition:color 0.15s;"
+      onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--text-muted)'"
+      dir="ltr">{{ parent.email }}</a>
+    {% endif %}
+  </div>
+</div>
+
+{# Add note / task form — collapsed by default #}
+<div x-data="{ open: false, kind: 'note' }" style="margin-bottom:1rem;">
+
+  <button @click="open = true" x-show="!open"
+    class="btn btn-link" style="display:flex; align-items:center; gap:0.3rem; font-size:0.875rem;">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+    הוסף הערה / משימה
+  </button>
+
+  <div x-show="open" x-transition class="card" style="padding:1.125rem;">
+    <form method="post" action="/leads/{{ student.id }}/notes"
+          @submit="open = false" style="display:flex; flex-direction:column; gap:0.75rem;">
+
+      <div style="display:flex; gap:0.375rem;">
+        <button type="button" @click="kind = 'note'"
+          :class="kind === 'note' ? 'type-btn type-btn-on' : 'type-btn type-btn-off'">
+          הערה
+        </button>
+        <button type="button" @click="kind = 'task'"
+          :class="kind === 'task' ? 'type-btn type-btn-on' : 'type-btn type-btn-off'">
+          משימה
+        </button>
+      </div>
+
+      <input type="hidden" name="kind" :value="kind">
+
+      <textarea name="body" required rows="2" placeholder="כתוב כאן..."
+        class="field" style="resize:none;"></textarea>
+
+      <div x-show="kind === 'task'" x-transition style="display:flex; align-items:center; gap:0.75rem;">
+        <label class="field-label" style="margin-bottom:0; white-space:nowrap;">חומרה:</label>
+        <select name="severity" class="field" style="width:auto;">
+          <option value="low">נמוכה</option>
+          <option value="medium" selected>בינונית</option>
+          <option value="high">גבוהה</option>
+          <option value="urgent">דחוף</option>
+        </select>
+      </div>
+
+      <div style="display:flex; gap:0.5rem;">
+        <button type="submit" class="btn btn-primary btn-sm">הוסף</button>
+        <button type="button" @click="open = false" class="btn btn-ghost btn-sm">ביטול</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# Notes timeline #}
+{% if notes %}
+<div style="display:flex; flex-direction:column; gap:0.5rem;">
+  {% for note in notes %}
+  {% set is_open_task = note.kind.value == "task" and not note.resolved_at %}
+  {% set is_resolved_task = note.kind.value == "task" and note.resolved_at %}
+
+  <div class="card {% if is_open_task %}sev-{{ note.severity.value }}{% endif %}"
+    style="padding:0.875rem 1rem; {% if is_resolved_task %}opacity:0.5;{% endif %}">
+
+    <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:0.75rem;">
+      <div style="flex:1; min-width:0;">
+
+        {% if note.kind.value == "task" %}
+        <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.375rem; flex-wrap:wrap;">
+          <span class="sev-tag sev-tag-{{ note.severity.value }}">{{ sev_labels[note.severity.value] }}</span>
+          {% if is_resolved_task %}
+          <span style="font-size:0.6875rem; color:var(--text-faint);">✓ הושלם</span>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        <p style="font-size:0.875rem; color:{% if is_resolved_task %}var(--text-faint){% else %}var(--text){% endif %}; {% if is_resolved_task %}text-decoration:line-through;{% endif %} margin:0 0 0.25rem;">
+          {{ note.body }}
+        </p>
+        <p style="font-size:0.6875rem; color:var(--text-faint); margin:0;">
+          {{ note.created_at.strftime("%d/%m/%y %H:%M") if note.created_at else "" }}
+        </p>
+      </div>
+
+      <div style="display:flex; gap:0.25rem; flex-shrink:0; align-items:center;">
+        {% if note.kind.value == "task" %}
+        <form method="post" action="/leads/{{ student.id }}/notes/{{ note.id }}/resolve">
+          <button type="submit" class="btn" title="{{ 'פתח מחדש' if is_resolved_task else 'סמן כבוצע' }}"
+            style="background:transparent; border:none; font-size:0.875rem; padding:0.25rem 0.375rem; border-radius:6px; transition:all 0.15s; cursor:pointer; color:{% if is_open_task %}#34d399{% else %}var(--text-faint){% endif %};"
+            onmouseover="this.style.background='var(--surface-2)'" onmouseout="this.style.background='transparent'">
+            {{ "↩" if is_resolved_task else "✓" }}
+          </button>
+        </form>
+        {% endif %}
+        <form method="post" action="/leads/{{ student.id }}/notes/{{ note.id }}/delete"
+          onsubmit="return confirm('למחוק?')">
+          <button type="submit" class="btn btn-danger" style="font-size:0.9375rem; padding:0.2rem 0.375rem;">×</button>
+        </form>
+      </div>
+    </div>
+
+  </div>
+  {% endfor %}
+</div>
+
+{% else %}
+<div style="text-align:center; padding:4rem 1rem;">
+  <div style="width:44px; height:44px; margin:0 auto 0.75rem; background:var(--surface-2); border:1px solid var(--border); border-radius:12px; display:flex; align-items:center; justify-content:center; color:var(--text-faint);">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+  </div>
+  <p style="font-size:0.8125rem; color:var(--text-faint);">אין הערות עדיין</p>
+</div>
+{% endif %}
+
+{% endblock %}

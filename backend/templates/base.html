@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}CRM — שיעורים{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+  <style>
+    :root {
+      /* ═══════════════════════════════════════════════════════
+         TWO KNOBS — change these to retheme the whole site:
+           --bg      controls the page canvas + all surfaces
+           --accent  controls buttons, links, focus rings
+         ═══════════════════════════════════════════════════════ */
+      --bg:     #b4eae3ff;   /* page canvas */
+      --accent: #110014;   /* primary action color */
+
+      /* ── Surfaces & borders — auto-derived from --bg ──────── */
+      --surface:      color-mix(in srgb, var(--bg) 15%, #fff);
+      --surface-2:    color-mix(in srgb, var(--bg) 50%, #fff);
+      --surface-3:    color-mix(in srgb, var(--bg) 75%, #fff);
+      --border:       color-mix(in srgb, var(--bg) 65%, #fff);
+      --border-light: color-mix(in srgb, var(--bg) 48%, #fff);
+
+      /* ── Accent variants — auto-derived from --accent ─────── */
+      --accent-hover: color-mix(in srgb, var(--accent) 80%, #000);
+      --accent-dim:   color-mix(in srgb, var(--accent) 10%, var(--surface));
+
+      /* ── Text (independent) ───────────────────────────────── */
+      --text:        #1a1714;
+      --text-muted:  #736e67;
+      --text-faint:  #5e5a56;
+
+      /* ── Danger (independent) ─────────────────────────────── */
+      --danger:    #ef4444;
+      --danger-bg: rgba(239,68,68,0.07);
+
+      /* ── Background gradient blobs ────────────────────────── */
+      --grad-blob-1: rgba(41, 44, 216, 0.3);  /* top-right  */
+      --grad-blob-2: rgba(180, 84, 16, 0.3);  /* bottom-left */
+      --grad-blob-3: rgba(4, 120, 106, 0.3);  /* center     */
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: 'Heebo', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+    body::before {
+      content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(ellipse 55% 65% at 92%  8%, var(--grad-blob-1) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 70% at  4% 92%, var(--grad-blob-2) 0%, transparent 65%),
+        radial-gradient(ellipse 45% 55% at 48% 52%, var(--grad-blob-3) 0%, transparent 70%);
+    }
+
+    /* ── Nav ───────────────────────────────────────────────── */
+    .nav {
+      background: color-mix(in srgb, var(--bg) 20%, rgba(255,255,255,0.92));
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .nav-logo {
+      display: inline-flex; align-items: center; gap: 0.4rem; position: relative;
+      color: var(--accent); font-weight: 500; font-size: 0.9375rem;
+      text-decoration: none; letter-spacing: -0.02em;
+      transition: color 0.15s; padding-bottom: 2px;
+    }
+    .nav-link {
+      font-size: 0.875rem; font-weight: 500; color: var(--text-muted);
+      text-decoration: none; transition: color 0.15s;
+      position: relative; padding-bottom: 2px;
+    }
+    .nav-link:hover { color: var(--text); }
+
+    /* Active state — same weight jump for both nav items */
+    .nav-logo-active  { font-weight: 700; }
+    .nav-link-active  { font-weight: 700; color: var(--accent) !important; }
+    .nav-logo-active::after,
+    .nav-link-active::after {
+      content: ''; position: absolute; bottom: -16px; right: 0; left: 0;
+      height: 2px; background: var(--accent); border-radius: 2px 2px 0 0;
+    }
+
+    /* ── Cards ─────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .card-hover { transition: border-color 0.2s, box-shadow 0.2s, transform 0.18s; }
+    .card-hover:hover {
+      border-color: rgba(99,102,241,0.3);
+      box-shadow: 0 6px 24px rgba(99,102,241,0.08), 0 1px 4px rgba(0,0,0,0.04);
+      transform: translateY(-1px);
+    }
+
+    /* ── Form fields ───────────────────────────────────────── */
+    .field {
+      background: var(--surface); border: 1.5px solid var(--border); color: var(--text);
+      border-radius: 9px; padding: 0.5625rem 0.875rem;
+      font-size: 0.875rem; width: 100%; font-family: 'Heebo', sans-serif;
+      transition: border-color 0.15s, box-shadow 0.15s; display: block;
+    }
+    .field::placeholder { color: var(--text-faint); }
+    .field:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,0.1); }
+    .field option { background: var(--surface); color: var(--text); }
+    .field-label {
+      display: block; font-size: 0.75rem; font-weight: 600;
+      color: var(--text-muted); margin-bottom: 0.3rem;
+    }
+
+    /* ── Buttons ───────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.3rem;
+      font-family: 'Heebo', sans-serif; font-weight: 600; cursor: pointer;
+      border: none; border-radius: 9px; transition: all 0.15s;
+      white-space: nowrap; text-decoration: none; line-height: 1;
+    }
+    .btn-primary { background: var(--accent); color: #fff; padding: 0.5625rem 1.125rem; font-size: 0.875rem; }
+    .btn-primary:hover { background: var(--accent-hover); box-shadow: 0 3px 12px rgba(99,102,241,0.3); }
+    .btn-secondary { background: var(--surface); color: var(--text-muted); border: 1.5px solid var(--border); padding: 0.5rem 1rem; font-size: 0.875rem; }
+    .btn-secondary:hover { color: var(--text); border-color: var(--text-faint); background: var(--surface-2); }
+    .btn-ghost { background: transparent; color: var(--text-muted); padding: 0.375rem 0.625rem; font-size: 0.875rem; border: none; }
+    .btn-ghost:hover { color: var(--text); background: var(--surface-2); border-radius: 7px; }
+    .btn-link { background: transparent; color: var(--accent); padding: 0; font-size: 0.8125rem; font-weight: 600; font-family: 'Heebo', sans-serif; cursor: pointer; border: none; }
+    .btn-link:hover { opacity: 0.75; }
+    .btn-muted { background: transparent; color: var(--text-muted); padding: 0.25rem 0.4rem; font-size: 0.8125rem; font-weight: 500; font-family: 'Heebo', sans-serif; cursor: pointer; border: none; }
+    .btn-muted:hover { color: var(--text); background: var(--surface-2); border-radius: 6px; }
+    .btn-danger { background: transparent; color: var(--danger); padding: 0.25rem 0.4rem; font-size: 0.8125rem; font-weight: 500; font-family: 'Heebo', sans-serif; cursor: pointer; border: none; }
+    .btn-danger:hover { background: var(--danger-bg); border-radius: 6px; }
+    .btn-sm { padding: 0.3125rem 0.75rem !important; font-size: 0.8125rem !important; }
+
+    /* ── Status badges ─────────────────────────────────────── */
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 10px; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 600; border: 1px solid transparent;
+    }
+    .badge-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+    .badge-new       { background: #eff6ff; color: #2563eb; border-color: #bfdbfe; }
+    .badge-new       .badge-dot { background: #3b82f6; }
+    .badge-contacted { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+    .badge-contacted .badge-dot { background: #f59e0b; }
+    .badge-active    { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+    .badge-active    .badge-dot { background: #22c55e; }
+    .badge-inactive  { background: #f8fafc; color: #64748b; border-color: #e2e8f0; }
+    .badge-inactive  .badge-dot { background: #94a3b8; }
+    .badge-rejected  { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+    .badge-rejected  .badge-dot { background: #ef4444; }
+
+    /* ── Task severity ─────────────────────────────────────── */
+    .sev-urgent { border-right: 3px solid #ef4444; }
+    .sev-high   { border-right: 3px solid #f97316; }
+    .sev-medium { border-right: 3px solid #eab308; }
+    .sev-low    { border-right: 3px solid #6366f1; }
+    .sev-tag { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; border: 1px solid transparent; }
+    .sev-tag-urgent { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+    .sev-tag-high   { background: #fff7ed; color: #ea580c; border-color: #fed7aa; }
+    .sev-tag-medium { background: #fefce8; color: #ca8a04; border-color: #fef08a; }
+    .sev-tag-low    { background: #eef2ff; color: #6366f1; border-color: #c7d2fe; }
+
+    /* ── Filter pills ──────────────────────────────────────── */
+    .pill {
+      display: inline-block; padding: 5px 14px; border-radius: 999px;
+      font-size: 0.8125rem; font-weight: 500; transition: all 0.15s;
+      cursor: pointer; text-decoration: none; border: 1.5px solid transparent;
+    }
+    .pill-on  { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .pill-off { border-color: var(--border); color: var(--text-muted); background: var(--surface); }
+    .pill-off:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-dim); }
+
+    /* ── Misc ──────────────────────────────────────────────── */
+    .alert-error {
+      background: #fef2f2; border: 1px solid #fecaca;
+      color: #dc2626; border-radius: 10px; padding: 0.75rem 1rem; font-size: 0.875rem;
+    }
+    .label-section {
+      font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--text-faint); display: block;
+    }
+    .divider { border: none; border-top: 1px solid var(--border); }
+
+    /* ── Table ─────────────────────────────────────────────── */
+    .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }
+    .data-table { width: 100%; border-collapse: collapse; }
+    .data-table thead th {
+      text-align: right; padding: 0.625rem 1rem;
+      font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--text-faint); border-bottom: 1px solid var(--border); background: var(--surface-2);
+    }
+    .data-table td { padding: 0.875rem 1rem; font-size: 0.875rem; border-bottom: 1px solid var(--border-light); vertical-align: middle; }
+    .data-table tbody tr:last-child td { border-bottom: none; }
+    .data-table tbody tr:hover td { background: var(--surface-2); }
+    .slug-tag {
+      background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border);
+      padding: 2px 8px; border-radius: 5px;
+      font-family: 'Courier New', monospace; font-size: 0.75rem; letter-spacing: 0.02em;
+    }
+
+    /* ── Modal ─────────────────────────────────────────────── */
+    .modal-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.14), 0 4px 16px rgba(99,102,241,0.06);
+      animation: modal-rise 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes modal-rise {
+      from { opacity: 0; transform: translateY(18px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .page-anim { animation: page-in 0.22s ease-out; }
+    @keyframes page-in {
+      from { opacity: 0; transform: translateY(7px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Scrollbar ─────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    /* ── Misc helpers ──────────────────────────────────────── */
+    [x-cloak] { display: none !important; }
+    a { color: inherit; }
+    .type-btn {
+      padding: 5px 16px; border-radius: 999px; font-size: 0.8125rem; font-weight: 500;
+      cursor: pointer; transition: all 0.15s; font-family: 'Heebo', sans-serif;
+    }
+    .type-btn-on  { background: var(--accent); color: #fff; border: 1.5px solid var(--accent); }
+    .type-btn-off { background: var(--surface); color: var(--text-muted); border: 1.5px solid var(--border); }
+    .type-btn-off:hover { border-color: var(--accent); color: var(--accent); }
+    .phone-num { font-family: 'Courier New', monospace; font-size: 0.8125rem; letter-spacing: 0.02em; }
+    .count-chip {
+      background: var(--surface-2); color: var(--text-faint); border: 1px solid var(--border);
+      padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 500;
+    }
+  </style>
+  <script>tailwind.config = { theme: { extend: { fontFamily: { sans: ['Heebo', 'sans-serif'] } } } }</script>
+</head>
+<body>
+
+  {% block navbar %}
+  <nav class="nav" style="padding: 0 1.25rem;">
+    <div style="max-width:720px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; height:52px;">
+      <div style="display:flex; align-items:center; gap:1.5rem;">
+        <a href="/" class="nav-logo {% if not request.url.path.startswith('/admin') %}nav-logo-active{% endif %}">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+          </svg>
+          שיעורים
+        </a>
+        <a href="/admin/sources" class="nav-link {% if request.url.path == '/admin/sources' %}nav-link-active{% endif %}">מקורות</a>
+        <a href="/admin/channels" class="nav-link {% if request.url.path == '/admin/channels' %}nav-link-active{% endif %}">ערוצים</a>
+      </div>
+      <form method="post" action="/logout">
+        <button class="btn btn-ghost" style="font-size:0.8125rem;">יציאה</button>
+      </form>
+    </div>
+  </nav>
+  {% endblock %}
+
+  <main class="page-anim" style="max-width:720px; margin:0 auto; padding:1.5rem 1rem; position:relative; z-index:1;">
+    {% block content %}{% endblock %}
+  </main>
+
+{# ── Global modal ─────────────────────────────────────────────────────── #}
+<div id="modal-root"
+     x-data="{ open: false }"
+     @open-modal.window="open = true"
+     @close-modal.window="open = false"
+     @keydown.escape.window="open = false"
+     x-show="open"
+     x-transition.opacity
+     class="fixed inset-0 z-50 flex items-start justify-center pt-10 px-4 pb-6"
+     style="display:none; background:rgba(0,0,0,0.35); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);">
+  <div @click="$dispatch('close-modal')" class="absolute inset-0"></div>
+  <div class="modal-card relative w-full z-10"
+       style="max-width:500px; max-height:88vh; display:flex; flex-direction:column; overflow:hidden;"
+       @click.stop>
+    {# Sticky header — always visible #}
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem;
+                padding:1rem 1.25rem 0.875rem; border-bottom:1px solid var(--border-light);
+                flex-shrink:0; background:var(--surface);">
+      <span id="modal-title-display"
+            style="font-size:1rem; font-weight:700; color:var(--text); letter-spacing:-0.02em;"></span>
+      <button @click="$dispatch('close-modal')"
+        style="width:28px; height:28px; display:flex; align-items:center; justify-content:center;
+               border-radius:50%; background:var(--surface-2); border:1px solid var(--border);
+               color:var(--text-muted); font-size:0.875rem; cursor:pointer; transition:all 0.15s; flex-shrink:0;"
+        onmouseover="this.style.color='var(--text)'; this.style.borderColor='var(--text-faint)'"
+        onmouseout="this.style.color='var(--text-muted)'; this.style.borderColor='var(--border)'">✕</button>
+    </div>
+    {# Scrollable body #}
+    <div id="modal-body"
+         style="overflow-y:auto; flex:1; padding:1.25rem 1.5rem 1.5rem;"
+         hx-on::after-swap="window.dispatchEvent(new CustomEvent('open-modal'))">
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
