@@ -99,7 +99,7 @@
         </div>
         <div>
           <label class="field-label">סוג שיעור</label>
-          {% set lesson_type_labels = {"online": "אונליין", "in_person": "פנים אל פנים", "hybrid": "משולב"} %}
+          {% set lesson_type_labels = {"online": "אונליין", "in_person": "פרונטלי", "hybrid": "משולב"} %}
           <select name="lesson_type" class="field">
             {% for lt, label in lesson_type_labels.items() %}
             <option value="{{ lt }}" {% if student and student.lesson_type.value == lt %}selected{% elif not student and lt == "in_person" %}selected{% endif %}>{{ label }}</option>

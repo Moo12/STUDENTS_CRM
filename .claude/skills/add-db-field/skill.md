@@ -152,7 +152,7 @@ Add a `<select>` in the student section:
 ```html
 <div>
   <label class="field-label">סוג שיעור</label>
-  {% set lesson_type_labels = {"online": "אונליין", "in_person": "פנים אל פנים", "hybrid": "משולב"} %}
+  {% set lesson_type_labels = {"online": "אונליין", "in_person": "פרונטלי", "hybrid": "משולב"} %}
   <select name="lesson_type" class="field">
     {% for lt, label in lesson_type_labels.items() %}
     <option value="{{ lt }}"
@@ -172,7 +172,7 @@ Add a `<select>` in the student section:
 Show a colour-coded pill. Convention: hide the default value to reduce noise.
 
 ```html
-{% set lesson_type_labels = {"online": "אונליין", "in_person": "פנים אל פנים", "hybrid": "משולב"} %}
+{% set lesson_type_labels = {"online": "אונליין", "in_person": "פרונטלי", "hybrid": "משולב"} %}
 {% set lesson_type_colors = {"online": "#6366f1", "in_person": "var(--text-faint)", "hybrid": "#f59e0b"} %}
 
 {# In the lead card — only show non-default values: #}
