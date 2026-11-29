@@ -93,7 +93,32 @@ networks:
 - Schedule via a cron job on the VPS or a cron container in Compose.
 - Provide this logic in `scripts/backup_db.sh`.
 
-## 5. Environment Variables (`.env.example`)
+## 5. Long-Running Deployment Commands
+
+Docker build and compose commands can take **5–15 minutes** — far beyond the default Bash tool timeout of 2 minutes. Failing to account for this causes sessions to freeze.
+
+**Rules:**
+- Always pass `timeout: 600000` (10 min) to any `docker compose build`, `docker compose up`, or `docker pull` Bash call.
+- For `docker compose up -d` (detached), it returns quickly — no timeout extension needed.
+- For streaming logs (`docker compose logs -f`), use `run_in_background: true` and the Monitor tool to watch output without blocking.
+
+**Preferred deploy sequence:**
+```bash
+# Step 1 — build (slow; extend timeout)
+# Bash timeout: 600000
+docker compose build
+
+# Step 2 — start detached (fast; default timeout fine)
+docker compose up -d
+
+# Step 3 — tail logs in background, then Monitor
+# run_in_background: true
+docker compose logs -f tutor-crm
+```
+
+**Never** run `docker compose up` (without `-d`) synchronously — it blocks until Ctrl-C and will time out.
+
+## 6. Environment Variables (`.env.example`)
 
 Always keep `.env.example` current:
 ```
