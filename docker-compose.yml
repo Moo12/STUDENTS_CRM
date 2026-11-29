@@ -1,0 +1,27 @@
+version: "3.9"
+
+services:
+
+  tutor-crm:
+    build: .
+    container_name: tutor-crm
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8000:8000"   # host nginx proxies here
+    volumes:
+      - ./data:/app/data
+    networks:
+      - agency-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+# evolution-api, n8n-welder, and nginx are managed separately on the host.
+# This compose file only manages tutor-crm.
+
+networks:
+  agency-net:
+    external: true
