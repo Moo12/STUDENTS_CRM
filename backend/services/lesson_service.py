@@ -1,10 +1,170 @@
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.lead import Lesson, LessonStatus
+from backend.models.lead import Lesson, LessonStatus, RecurringSchedule
+
+SCHEDULE_HORIZON_WEEKS = 8
+
+# Israeli weekday convention: 0=Sun, 1=Mon, 2=Tue, 3=Wed, 4=Thu, 5=Fri, 6=Sat
+WEEKDAY_LABELS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
+
+
+def _our_wd_to_python(our_wd: int) -> int:
+    """Convert 0=Sun..6=Sat to Python's 0=Mon..6=Sun."""
+    return (our_wd + 6) % 7
+
+
+async def _generate_lessons_for_schedule(
+    db: AsyncSession,
+    schedule: RecurringSchedule,
+    from_date: Optional[date] = None,
+) -> None:
+    today = datetime.utcnow().date()
+    horizon = today + timedelta(weeks=SCHEDULE_HORIZON_WEEKS)
+
+    starts_on = schedule.starts_on.date() if hasattr(schedule.starts_on, "date") else schedule.starts_on
+    start_date = from_date if from_date else starts_on
+    start_date = max(start_date, starts_on)
+
+    ends_on_date = schedule.ends_on.date() if schedule.ends_on and hasattr(schedule.ends_on, "date") else (schedule.ends_on if schedule.ends_on else None)
+    end_date = min(ends_on_date, horizon) if ends_on_date else horizon
+
+    if start_date > end_date:
+        return
+
+    hour, minute = map(int, schedule.lesson_time.split(":"))
+    target_python_wd = _our_wd_to_python(schedule.weekday)
+    days_ahead = (target_python_wd - start_date.weekday()) % 7
+    d = start_date + timedelta(days=days_ahead)
+
+    while d <= end_date:
+        scheduled_at = datetime(d.year, d.month, d.day, hour, minute)
+        lesson = Lesson(
+            student_id=schedule.student_id,
+            schedule_id=schedule.id,
+            scheduled_at=scheduled_at,
+            duration_minutes=schedule.duration_minutes,
+            status=LessonStatus.scheduled,
+            lesson_rate=schedule.lesson_rate,
+        )
+        db.add(lesson)
+        d += timedelta(weeks=1)
+
+
+async def create_schedule(
+    db: AsyncSession,
+    student_id: str,
+    weekday: int,
+    lesson_time: str,
+    duration_minutes: int = 60,
+    lesson_rate: Optional[float] = None,
+    starts_on: Optional[date] = None,
+) -> RecurringSchedule:
+    if starts_on is None:
+        starts_on = datetime.utcnow().date()
+    async with db.begin():
+        schedule = RecurringSchedule(
+            student_id=student_id,
+            weekday=weekday,
+            lesson_time=lesson_time,
+            duration_minutes=duration_minutes,
+            lesson_rate=lesson_rate,
+            starts_on=datetime(starts_on.year, starts_on.month, starts_on.day),
+        )
+        db.add(schedule)
+        await db.flush()
+        await _generate_lessons_for_schedule(db, schedule)
+    return schedule
+
+
+async def update_schedule(
+    db: AsyncSession,
+    schedule_id: str,
+    weekday: int,
+    lesson_time: str,
+    duration_minutes: int = 60,
+    lesson_rate: Optional[float] = None,
+    starts_on: Optional[date] = None,
+) -> RecurringSchedule:
+    today = datetime.utcnow().date()
+    tomorrow = today + timedelta(days=1)
+
+    async with db.begin():
+        result = await db.execute(select(RecurringSchedule).where(RecurringSchedule.id == schedule_id))
+        old_schedule = result.scalar_one_or_none()
+        if not old_schedule:
+            raise ValueError("לוח זמנים לא נמצא")
+
+        student_id = old_schedule.student_id
+
+        old_schedule.ends_on = datetime(today.year, today.month, today.day)
+
+        future_result = await db.execute(
+            select(Lesson).where(
+                Lesson.schedule_id == schedule_id,
+                Lesson.scheduled_at >= datetime(tomorrow.year, tomorrow.month, tomorrow.day),
+                Lesson.status == LessonStatus.scheduled,
+            )
+        )
+        for lesson in future_result.scalars():
+            await db.delete(lesson)
+
+        new_starts = starts_on if starts_on else tomorrow
+        new_schedule = RecurringSchedule(
+            student_id=student_id,
+            weekday=weekday,
+            lesson_time=lesson_time,
+            duration_minutes=duration_minutes,
+            lesson_rate=lesson_rate,
+            starts_on=datetime(new_starts.year, new_starts.month, new_starts.day),
+        )
+        db.add(new_schedule)
+        await db.flush()
+        await _generate_lessons_for_schedule(db, new_schedule, from_date=tomorrow)
+
+    return new_schedule
+
+
+async def delete_schedule(db: AsyncSession, schedule_id: str) -> str:
+    today = datetime.utcnow().date()
+    tomorrow = today + timedelta(days=1)
+
+    async with db.begin():
+        result = await db.execute(select(RecurringSchedule).where(RecurringSchedule.id == schedule_id))
+        schedule = result.scalar_one_or_none()
+        if not schedule:
+            raise ValueError("לוח זמנים לא נמצא")
+
+        student_id = schedule.student_id
+
+        future_result = await db.execute(
+            select(Lesson).where(
+                Lesson.schedule_id == schedule_id,
+                Lesson.scheduled_at >= datetime(tomorrow.year, tomorrow.month, tomorrow.day),
+                Lesson.status == LessonStatus.scheduled,
+            )
+        )
+        for lesson in future_result.scalars():
+            await db.delete(lesson)
+
+        schedule.ends_on = datetime(today.year, today.month, today.day)
+
+    return student_id
+
+
+async def get_active_schedules_for_student(db: AsyncSession, student_id: str) -> list[RecurringSchedule]:
+    result = await db.execute(
+        select(RecurringSchedule)
+        .where(
+            RecurringSchedule.student_id == student_id,
+            RecurringSchedule.ends_on.is_(None),
+        )
+        .order_by(RecurringSchedule.weekday, RecurringSchedule.lesson_time)
+    )
+    return list(result.scalars().all())
 
 
 async def create_lesson(

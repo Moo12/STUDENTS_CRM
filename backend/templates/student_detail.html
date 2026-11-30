@@ -69,6 +69,57 @@
   </div>
 </div>
 
+{# Recurring schedules section #}
+{% set wd_labels = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"] %}
+
+<div class="card" style="padding:1.125rem; margin-bottom:1rem;">
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
+    <span class="label-section">לוח שיעורים קבוע</span>
+    <button hx-get="/schedules/new?student_id={{ student.id }}"
+      hx-target="#modal-body" hx-swap="innerHTML"
+      class="btn btn-secondary btn-sm">
+      + הוסף לוח
+    </button>
+  </div>
+
+  {% if schedules %}
+  <div style="display:flex; flex-direction:column; gap:0.375rem;">
+    {% for sched in schedules %}
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;
+                padding:0.625rem 0.75rem; background:var(--surface-2); border-radius:9px;
+                border:1px solid var(--border-light);">
+      <div style="display:flex; align-items:center; gap:0.75rem; flex:1; flex-wrap:wrap;">
+        <span style="font-size:0.875rem; font-weight:600; color:var(--text);">
+          {{ wd_labels[sched.weekday] }}
+        </span>
+        <span style="font-size:0.8125rem; color:var(--text-faint);" dir="ltr">{{ sched.lesson_time }}</span>
+        <span style="font-size:0.75rem; color:var(--text-faint);">{{ sched.duration_minutes }} דק׳</span>
+        {% if sched.lesson_rate %}
+        <span style="font-size:0.75rem; color:var(--text-faint);">{{ sched.lesson_rate | int }}₪</span>
+        {% endif %}
+        <span style="font-size:0.6875rem; color:var(--text-faint);">
+          מ-{{ sched.starts_on.strftime("%d/%m/%y") }}
+        </span>
+      </div>
+      <div style="display:flex; gap:0.25rem; flex-shrink:0;">
+        <button hx-get="/schedules/{{ sched.id }}/edit"
+          hx-target="#modal-body" hx-swap="innerHTML"
+          class="btn btn-muted btn-sm">עריכה</button>
+        <form method="post" action="/schedules/{{ sched.id }}/delete"
+          onsubmit="return confirm('לבטל לוח קבוע זה? שיעורים עתידיים ימחקו.')" style="display:inline;">
+          <button type="submit" class="btn btn-danger btn-sm">ביטול</button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p style="font-size:0.8125rem; color:var(--text-faint); text-align:center; padding:1rem 0;">
+    אין לוח שיעורים קבוע
+  </p>
+  {% endif %}
+</div>
+
 {# Lessons section #}
 {% set lesson_status_labels = {"scheduled": "מתוכנן", "completed": "הושלם", "canceled": "בוטל", "no_show": "לא הגיע"} %}
 {% set lesson_status_colors = {"scheduled": "var(--accent)", "completed": "#34d399", "canceled": "var(--text-faint)", "no_show": "#f87171"} %}

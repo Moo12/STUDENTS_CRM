@@ -1,0 +1,74 @@
+<script>
+  document.getElementById('modal-title-display').textContent = "{{ 'עריכת לוח קבוע' if schedule else 'לוח שיעורים קבוע' }}";
+</script>
+<div style="padding-bottom:0.25rem;">
+
+  <form method="post" action="{{ action_url }}" style="display:flex; flex-direction:column; gap:1rem;">
+    <input type="hidden" name="student_id" value="{{ student_id }}">
+
+    {# Weekday + Time #}
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.625rem;">
+      <div>
+        <label class="field-label">יום בשבוע <span style="color:var(--accent);">*</span></label>
+        {% set wd_labels = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"] %}
+        <select name="weekday" class="field" required>
+          {% for label in wd_labels %}
+          <option value="{{ loop.index0 }}"
+            {% if schedule and schedule.weekday == loop.index0 %}selected{% endif %}>
+            {{ label }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="field-label">שעה <span style="color:var(--accent);">*</span></label>
+        <input type="time" name="lesson_time" required
+          value="{{ schedule.lesson_time if schedule else '' }}"
+          class="field" dir="ltr">
+      </div>
+    </div>
+
+    {# Duration + Rate #}
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.625rem;">
+      <div>
+        <label class="field-label">משך (דקות)</label>
+        <input type="number" name="duration_minutes" min="15" step="15"
+          value="{{ schedule.duration_minutes if schedule else 60 }}"
+          class="field" dir="ltr">
+      </div>
+      <div>
+        <label class="field-label">מחיר לשיעור (₪)</label>
+        <input type="number" name="lesson_rate" step="1" min="0"
+          value="{{ schedule.lesson_rate | int if schedule and schedule.lesson_rate else '' }}"
+          placeholder="ברירת מחדל לפי תלמיד"
+          class="field" dir="ltr">
+      </div>
+    </div>
+
+    {# Starts on #}
+    <div>
+      <label class="field-label">תחילת לוח זמנים</label>
+      <input type="date" name="starts_on"
+        value="{{ schedule.starts_on.strftime('%Y-%m-%d') if schedule else '' }}"
+        class="field" dir="ltr">
+    </div>
+
+    {% if schedule %}
+    <p style="font-size:0.75rem; color:var(--text-faint); margin:0; padding:0.5rem 0.75rem; background:var(--surface-2); border-radius:8px; border:1px solid var(--border-light);">
+      שמירה תסגור את הלוח הנוכחי ותפתח לוח חדש מהשיעור הבא.
+    </p>
+    {% endif %}
+
+    <div style="display:flex; gap:0.5rem; padding-top:0.25rem;">
+      <button type="submit" class="btn btn-primary">
+        {{ "עדכן לוח" if schedule else "צור לוח" }}
+      </button>
+      <button type="button"
+        onclick="window.dispatchEvent(new CustomEvent('close-modal'))"
+        class="btn btn-secondary">
+        ביטול
+      </button>
+    </div>
+
+  </form>
+</div>

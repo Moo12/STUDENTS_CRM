@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Integer,
     JSON,
     Numeric,
     String,
@@ -140,6 +141,9 @@ class Student(Base):
     lessons: Mapped[list["Lesson"]] = relationship(
         "Lesson", back_populates="student", cascade="all, delete-orphan"
     )
+    recurring_schedules: Mapped[list["RecurringSchedule"]] = relationship(
+        "RecurringSchedule", back_populates="student", cascade="all, delete-orphan"
+    )
 
 
 class Note(Base):
@@ -162,12 +166,34 @@ class Note(Base):
     student: Mapped["Student"] = relationship("Student", back_populates="timeline")
 
 
+class RecurringSchedule(Base):
+    __tablename__ = "recurring_schedules"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id: Mapped[str] = mapped_column(
+        String, ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    weekday: Mapped[int] = mapped_column(Integer, nullable=False)  # 0=Sun..6=Sat (Israeli convention)
+    lesson_time: Mapped[str] = mapped_column(String, nullable=False)  # "HH:MM"
+    duration_minutes: Mapped[int] = mapped_column(Integer, default=60, nullable=False)
+    lesson_rate: Mapped[Optional[float]] = mapped_column(Numeric(10, 2), nullable=True)
+    starts_on: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    ends_on: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=False), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    student: Mapped["Student"] = relationship("Student", back_populates="recurring_schedules")
+    lessons: Mapped[list["Lesson"]] = relationship("Lesson", back_populates="schedule")
+
+
 class Lesson(Base):
     __tablename__ = "lessons"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     student_id: Mapped[str] = mapped_column(
         String, ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    schedule_id: Mapped[Optional[str]] = mapped_column(
+        String, ForeignKey("recurring_schedules.id", ondelete="SET NULL"), nullable=True
     )
     scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     duration_minutes: Mapped[int] = mapped_column(default=60, nullable=False)
@@ -183,3 +209,4 @@ class Lesson(Base):
     )
 
     student: Mapped["Student"] = relationship("Student", back_populates="lessons")
+    schedule: Mapped[Optional["RecurringSchedule"]] = relationship("RecurringSchedule", back_populates="lessons")

@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import create_session_cookie, delete_session_cookie
-from backend.models.lead import Channel, Lesson, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, Source, Student, StudentStatus
+from backend.models.lead import Channel, Lesson, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, RecurringSchedule, Source, Student, StudentStatus
 from backend.services import lesson_service
 from backend.schemas.lead import normalize_phone_e164
 from backend.services import lead_service
@@ -447,4 +447,85 @@ async def lesson_update(
 @router.post("/lessons/{lesson_id}/delete")
 async def lesson_delete(lesson_id: str, db: AsyncSession = Depends(get_db)):
     student_id = await lesson_service.delete_lesson(db, lesson_id)
+    return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+
+
+# ── Recurring Schedules ────────────────────────────────────────────────────────
+
+@router.get("/schedules/new", response_class=HTMLResponse)
+async def schedule_new_form(request: Request, student_id: str):
+    return templates.TemplateResponse("schedule_form_partial.html", {
+        "request": request,
+        "schedule": None,
+        "student_id": student_id,
+        "action_url": "/schedules",
+    })
+
+
+@router.post("/schedules")
+async def schedule_create(
+    student_id: str = Form(...),
+    weekday: int = Form(...),
+    lesson_time: str = Form(...),
+    duration_minutes: int = Form(60),
+    lesson_rate: Optional[float] = Form(None),
+    starts_on: str = Form(...),
+    db: AsyncSession = Depends(get_db),
+):
+    from datetime import date as date_type
+    starts = date_type.fromisoformat(starts_on)
+    await lesson_service.create_schedule(
+        db,
+        student_id=student_id,
+        weekday=weekday,
+        lesson_time=lesson_time,
+        duration_minutes=duration_minutes,
+        lesson_rate=lesson_rate,
+        starts_on=starts,
+    )
+    return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+
+
+@router.get("/schedules/{schedule_id}/edit", response_class=HTMLResponse)
+async def schedule_edit_form(request: Request, schedule_id: str, db: AsyncSession = Depends(get_db)):
+    result = await db.execute(select(RecurringSchedule).where(RecurringSchedule.id == schedule_id))
+    schedule = result.scalar_one_or_none()
+    if not schedule:
+        return RedirectResponse(url="/", status_code=303)
+    return templates.TemplateResponse("schedule_form_partial.html", {
+        "request": request,
+        "schedule": schedule,
+        "student_id": schedule.student_id,
+        "action_url": f"/schedules/{schedule_id}",
+    })
+
+
+@router.post("/schedules/{schedule_id}")
+async def schedule_update(
+    schedule_id: str,
+    student_id: str = Form(...),
+    weekday: int = Form(...),
+    lesson_time: str = Form(...),
+    duration_minutes: int = Form(60),
+    lesson_rate: Optional[float] = Form(None),
+    starts_on: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+):
+    from datetime import date as date_type
+    starts = date_type.fromisoformat(starts_on) if starts_on else None
+    await lesson_service.update_schedule(
+        db,
+        schedule_id=schedule_id,
+        weekday=weekday,
+        lesson_time=lesson_time,
+        duration_minutes=duration_minutes,
+        lesson_rate=lesson_rate,
+        starts_on=starts,
+    )
+    return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+
+
+@router.post("/schedules/{schedule_id}/delete")
+async def schedule_delete(schedule_id: str, db: AsyncSession = Depends(get_db)):
+    student_id = await lesson_service.delete_schedule(db, schedule_id)
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
