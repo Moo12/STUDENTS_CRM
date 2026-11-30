@@ -39,6 +39,13 @@ class PaymentType(str, PyEnum):
     agency = "agency"   # third-party company pays tutor
 
 
+class LessonStatus(str, PyEnum):
+    scheduled = "scheduled"
+    completed = "completed"
+    canceled  = "canceled"
+    no_show   = "no_show"
+
+
 class NoteKind(str, PyEnum):
     note = "note"
     task = "task"
@@ -130,6 +137,9 @@ class Student(Base):
     timeline: Mapped[list["Note"]] = relationship(
         "Note", back_populates="student", cascade="all, delete-orphan"
     )
+    lessons: Mapped[list["Lesson"]] = relationship(
+        "Lesson", back_populates="student", cascade="all, delete-orphan"
+    )
 
 
 class Note(Base):
@@ -150,3 +160,26 @@ class Note(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     student: Mapped["Student"] = relationship("Student", back_populates="timeline")
+
+
+class Lesson(Base):
+    __tablename__ = "lessons"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id: Mapped[str] = mapped_column(
+        String, ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    duration_minutes: Mapped[int] = mapped_column(default=60, nullable=False)
+    status: Mapped[LessonStatus] = mapped_column(
+        Enum(LessonStatus, name="lesson_status"), default=LessonStatus.scheduled, nullable=False
+    )
+    lesson_rate: Mapped[Optional[float]] = mapped_column(Numeric(10, 2), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    extra: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    student: Mapped["Student"] = relationship("Student", back_populates="lessons")

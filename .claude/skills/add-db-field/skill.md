@@ -211,25 +211,26 @@ After editing `workflow.json`, **reimport it into n8n** (Settings → Import fro
 
 ### 9. Commit, Push & Deploy
 
-Follow the git skill for commit message format. Always bundle the model change and migration in one commit.
+Use the Nimbalyst git commit widget (`mcp__nimbalyst-mcp__developer_git_commit_proposal`) — call `get_session_edited_files` first to collect all changed files, then propose the commit. The user confirms in the widget before anything is staged.
+
+Always bundle the model change and migration in one commit.
+
+After the commit is confirmed, push and deploy in a single SSH command (set `timeout: 600000` — build can take several minutes):
 
 ```bash
-git add backend/models/lead.py alembic/versions/<new>.py backend/schemas/lead.py \
-        backend/services/lead_service.py backend/routers/ui.py \
-        backend/templates/lead_form_partial.html backend/templates/leads.html \
-        workflow.json
-git commit -m "feat(leads): add <field_name> field"
-git push origin main
+git push origin main && \
+ssh root@174.138.105.11 \
+  "cd /opt/tutor-crm && \
+   git pull origin main && \
+   docker compose build tutor-crm && \
+   docker compose up -d tutor-crm && \
+   docker compose logs --tail=30 tutor-crm"
 ```
 
-Then deploy to the VPS (follow the vps-docker-deploy skill):
-```bash
-ssh root@174.138.105.11
-cd /opt/tutor-crm
-git pull origin main
-docker compose build tutor-crm   # timeout: 600 000 ms
-docker compose up -d tutor-crm
-docker compose logs --tail=30 tutor-crm   # verify migration ran
+**Verify the migration ran** — the logs must contain a line like:
 ```
+INFO  [alembic.runtime.migration] Running upgrade <prev> -> <new>, <slug>
+```
+If the upgrade line is absent, the new migration was not applied (check for errors above it).
 
-The startup script runs `alembic upgrade head` automatically before uvicorn starts.
+The startup script runs `alembic upgrade head` automatically before uvicorn starts — no manual `alembic` command needed on the server.

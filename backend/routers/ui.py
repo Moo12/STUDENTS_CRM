@@ -1,4 +1,5 @@
 import secrets
+from typing import Optional
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -11,7 +12,8 @@ from sqlalchemy.orm import selectinload
 from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import create_session_cookie, delete_session_cookie
-from backend.models.lead import Channel, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, Source, Student, StudentStatus
+from backend.models.lead import Channel, Lesson, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, Source, Student, StudentStatus
+from backend.services import lesson_service
 from backend.schemas.lead import normalize_phone_e164
 from backend.services import lead_service
 
@@ -361,4 +363,88 @@ async def note_resolve(student_id: str, note_id: str, db: AsyncSession = Depends
 @router.post("/leads/{student_id}/notes/{note_id}/delete")
 async def note_delete(student_id: str, note_id: str, db: AsyncSession = Depends(get_db)):
     await lead_service.delete_note(db, note_id)
+    return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+
+
+# ── Lessons ────────────────────────────────────────────────────────────────────
+
+@router.get("/lessons/new", response_class=HTMLResponse)
+async def lesson_new_form(request: Request, student_id: str):
+    return templates.TemplateResponse("lesson_form_partial.html", {
+        "request": request,
+        "lesson": None,
+        "student_id": student_id,
+        "action_url": "/lessons",
+    })
+
+
+@router.post("/lessons")
+async def lesson_create(
+    student_id: str = Form(...),
+    scheduled_date: str = Form(...),
+    scheduled_time: str = Form(...),
+    duration_minutes: int = Form(60),
+    status: str = Form("scheduled"),
+    lesson_rate: Optional[float] = Form(None),
+    notes: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+):
+    from datetime import datetime
+    scheduled_at = datetime.fromisoformat(f"{scheduled_date}T{scheduled_time}")
+    await lesson_service.create_lesson(
+        db,
+        student_id=student_id,
+        scheduled_at=scheduled_at,
+        duration_minutes=duration_minutes,
+        status=LessonStatus(status),
+        lesson_rate=lesson_rate,
+        notes=notes,
+    )
+    return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+
+
+@router.get("/lessons/{lesson_id}/edit", response_class=HTMLResponse)
+async def lesson_edit_form(request: Request, lesson_id: str, db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import select
+    result = await db.execute(select(Lesson).where(Lesson.id == lesson_id))
+    lesson = result.scalar_one_or_none()
+    if not lesson:
+        return RedirectResponse(url="/", status_code=303)
+    return templates.TemplateResponse("lesson_form_partial.html", {
+        "request": request,
+        "lesson": lesson,
+        "student_id": lesson.student_id,
+        "action_url": f"/lessons/{lesson_id}",
+    })
+
+
+@router.post("/lessons/{lesson_id}")
+async def lesson_update(
+    lesson_id: str,
+    student_id: str = Form(...),
+    scheduled_date: str = Form(...),
+    scheduled_time: str = Form(...),
+    duration_minutes: int = Form(60),
+    status: str = Form("scheduled"),
+    lesson_rate: Optional[float] = Form(None),
+    notes: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+):
+    from datetime import datetime
+    scheduled_at = datetime.fromisoformat(f"{scheduled_date}T{scheduled_time}")
+    await lesson_service.update_lesson(
+        db,
+        lesson_id=lesson_id,
+        scheduled_at=scheduled_at,
+        duration_minutes=duration_minutes,
+        status=LessonStatus(status),
+        lesson_rate=lesson_rate,
+        notes=notes,
+    )
+    return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+
+
+@router.post("/lessons/{lesson_id}/delete")
+async def lesson_delete(lesson_id: str, db: AsyncSession = Depends(get_db)):
+    student_id = await lesson_service.delete_lesson(db, lesson_id)
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)

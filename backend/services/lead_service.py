@@ -348,6 +348,8 @@ async def delete_channel(db: AsyncSession, channel_id: str) -> None:
 # ── Notes / Tasks ─────────────────────────────────────────────────────────────
 
 async def get_student_detail(db: AsyncSession, student_id: str) -> Optional[dict]:
+    from backend.services.lesson_service import get_lessons_for_student
+
     lead = await get_lead(db, student_id)
     if not lead:
         return None
@@ -361,7 +363,9 @@ async def get_student_detail(db: AsyncSession, student_id: str) -> Optional[dict
     rest = [n for n in notes if not (n.kind == NoteKind.task and n.resolved_at is None)]
     open_tasks.sort(key=lambda n: _SEVERITY_ORDER.get(n.severity.value if n.severity else "low", 3))
 
-    return {**lead, "notes": open_tasks + rest}
+    lessons = await get_lessons_for_student(db, student_id)
+
+    return {**lead, "notes": open_tasks + rest, "lessons": lessons}
 
 
 async def add_note(
