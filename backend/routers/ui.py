@@ -11,7 +11,7 @@ from sqlalchemy.orm import selectinload
 from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import create_session_cookie, delete_session_cookie
-from backend.models.lead import Channel, LessonType, NoteKind, NoteSeverity, Parent, Source, Student, StudentStatus
+from backend.models.lead import Channel, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, Source, Student, StudentStatus
 from backend.schemas.lead import normalize_phone_e164
 from backend.services import lead_service
 
@@ -233,10 +233,11 @@ async def admin_sources_page(request: Request, error: str = "", db: AsyncSession
 async def admin_source_create(
     name: str = Form(...),
     slug: str = Form(...),
+    payment_type: str = Form("direct"),
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        await lead_service.create_source(db, name=name.strip(), slug=slug.strip().lower())
+        await lead_service.create_source(db, name=name.strip(), slug=slug.strip().lower(), payment_type=PaymentType(payment_type))
     except ValueError as e:
         return RedirectResponse(url=f"/admin/sources?error={e}", status_code=303)
     return RedirectResponse(url="/admin/sources", status_code=303)
@@ -247,10 +248,11 @@ async def admin_source_update(
     source_id: str,
     name: str = Form(...),
     slug: str = Form(...),
+    payment_type: str = Form("direct"),
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        await lead_service.update_source(db, source_id=source_id, name=name.strip(), slug=slug.strip().lower())
+        await lead_service.update_source(db, source_id=source_id, name=name.strip(), slug=slug.strip().lower(), payment_type=PaymentType(payment_type))
     except ValueError as e:
         return RedirectResponse(url=f"/admin/sources?error={e}", status_code=303)
     return RedirectResponse(url="/admin/sources", status_code=303)

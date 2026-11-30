@@ -34,6 +34,11 @@ class LessonType(str, PyEnum):
     hybrid = "hybrid"
 
 
+class PaymentType(str, PyEnum):
+    direct = "direct"   # parent pays tutor directly
+    agency = "agency"   # third-party company pays tutor
+
+
 class NoteKind(str, PyEnum):
     note = "note"
     task = "task"
@@ -52,6 +57,9 @@ class Source(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     slug: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    payment_type: Mapped[PaymentType] = mapped_column(
+        Enum(PaymentType, name="payment_type"), default=PaymentType.direct, nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     students: Mapped[list["Student"]] = relationship("Student", back_populates="source")

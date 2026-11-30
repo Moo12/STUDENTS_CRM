@@ -118,24 +118,80 @@ The tutoring agency bot sends a fixed-template Hebrew WhatsApp message. Parse it
 בבקשה ליצור קשר עם ההורה...
 ```
 
-**n8n Code node (JavaScript) — current production version:**
+**Two message formats are in use.** The Code node handles both; `lytner_filter.js` in the repo root is the source of truth.
+
+**Pattern 1** (original format):
+```
+הנה הפרטים של דניאל דסה (כיתה ח) 😇
+מקצוע: מתמטיקה
+כתובת: נחשון 6, תל אביב, תל אביב
+הורה: אלי | 972508214070
+הערות: ...
+```
+
+**Pattern 2** (newer format, phone is Israeli local `05XXXXXXXX`):
+```
+השיבוץ אושר! הנה הפרטים המלאים:
+תלמיד: נויה זינו
+כתובת: *שי עגנון 28, תל אביב, תל אביב*
+כיתה: כיתה ט
+מקצוע: מתמטיקה ואנגלית
+הערות: מורה אישה
+טלפון הורה: 0502214582
+שם הורה: תאיר
+```
+
+Differences: student name/grade on separate lines, parent split into `שם הורה` / `טלפון הורה`, address wrapped in WhatsApp bold `*asterisks*`, phone is local Israeli format (`0XXXXXXXXX` → `+972XXXXXXXXX`).
+
+**n8n Code node (JavaScript) — current production version** (see `lytner_filter.js`):
 ```js
 const text = $input.first().json.body.data.message.conversation;
-
 if (!text) return [];
 
-const studentMatch = text.match(/הנה הפרטים של (.+?) \(כיתה (.+?)\)/);
+// Pattern 1: "הנה הפרטים של NAME (כיתה GRADE)" / "הורה: NAME | PHONE"
+const p1Student = text.match(/הנה הפרטים של (.+?) \(כיתה (.+?)\)/);
+const p1Parent  = text.match(/הורה: (.+?) \| (\d+)/);
+
+// Pattern 2: "תלמיד: NAME" with separate grade / phone / parent name lines
+const p2Student = text.match(/תלמיד: (.+)/);
+const p2Grade   = text.match(/כיתה: (?:כיתה )?(.+)/);
+const p2Phone   = text.match(/טלפון הורה: ([\d\-]+)/);
+const p2Parent  = text.match(/שם הורה: (.+)/);
+
+// Shared fields (same label in both patterns)
 const subjectMatch = text.match(/מקצוע: (.+)/);
 const addressMatch = text.match(/כתובת: (.+)/);
-const parentMatch  = text.match(/הורה: (.+?) \| (\d+)/);
 const notesMatch   = text.match(/הערות: (.+)/);
 
-if (!studentMatch || !parentMatch) return [];
+let studentName, grade, parentName, rawPhone;
 
-const phone_e164 = '+' + parentMatch[2].trim().replace(/^00/, '');
-const notes = notesMatch ? notesMatch[1].trim() : null;
-// "אונליין" in notes → online lesson; absence → face-to-face
+if (p1Student && p1Parent) {
+  studentName = p1Student[1].trim();
+  grade       = p1Student[2].trim();
+  parentName  = p1Parent[1].trim();
+  rawPhone    = p1Parent[2].trim();
+} else if (p2Student && p2Phone && p2Parent) {
+  studentName = p2Student[1].trim();
+  grade       = p2Grade ? p2Grade[1].trim() : null;
+  parentName  = p2Parent[1].trim();
+  rawPhone    = p2Phone[1].trim();
+} else {
+  return [];
+}
+
+// Normalize to E.164: handles 05XXXXXXXX, 972XXXXXXXXX, 00972XXXXXXXXX
+function normalizePhone(raw) {
+  const d = raw.replace(/\D/g, '').replace(/^00/, '');
+  if (d.startsWith('0')) return '+972' + d.slice(1);
+  if (d.startsWith('972')) return '+' + d;
+  return '+' + d;
+}
+
+const phone_e164  = normalizePhone(rawPhone);
+const notes       = notesMatch ? notesMatch[1].trim() : null;
 const lesson_type = (notes && notes.includes('אונליין')) ? 'online' : 'in_person';
+// Strip WhatsApp bold asterisks (*text*) from address
+const address     = addressMatch ? addressMatch[1].trim().replace(/\*/g, '') : null;
 
 return [{
   json: {
@@ -143,16 +199,12 @@ return [{
     event: 'new_lead',
     payload: {
       external_lead_id: null,
-      parent: {
-        name: parentMatch[1].trim(),
-        phone: phone_e164,
-        email: null,
-      },
+      parent: { name: parentName, phone: phone_e164, email: null },
       student: {
-        name: studentMatch[1].trim(),
-        grade: studentMatch[2].trim(),
+        name: studentName,
+        grade: grade,
         subject: subjectMatch ? subjectMatch[1].trim() : null,
-        address: addressMatch ? addressMatch[1].trim() : null,
+        address: address,
         notes: notes,
         lesson_type: lesson_type,
         custom_metadata: { raw_whatsapp_text: text },

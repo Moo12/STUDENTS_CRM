@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from datetime import timezone
 
-from backend.models.lead import Channel, LessonType, Note, NoteKind, NoteSeverity, Parent, Source, Student, StudentStatus
+from backend.models.lead import Channel, LessonType, Note, NoteKind, NoteSeverity, Parent, PaymentType, Source, Student, StudentStatus
 from backend.schemas.lead import LeadPayload
 
 _SEVERITY_ORDER = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
@@ -259,18 +259,18 @@ async def delete_lead(db: AsyncSession, student_id: str) -> None:
 
 # ── Sources admin ─────────────────────────────────────────────────────────────
 
-async def create_source(db: AsyncSession, name: str, slug: str) -> Source:
+async def create_source(db: AsyncSession, name: str, slug: str, payment_type: PaymentType = PaymentType.direct) -> Source:
     async with db.begin():
         existing = await db.execute(select(Source).where(Source.slug == slug))
         if existing.scalar_one_or_none():
             raise ValueError(f"כינוי '{slug}' כבר קיים")
-        source = Source(name=name, slug=slug)
+        source = Source(name=name, slug=slug, payment_type=payment_type)
         db.add(source)
         await db.flush()
     return source
 
 
-async def update_source(db: AsyncSession, source_id: str, name: str, slug: str) -> None:
+async def update_source(db: AsyncSession, source_id: str, name: str, slug: str, payment_type: PaymentType = PaymentType.direct) -> None:
     async with db.begin():
         result = await db.execute(select(Source).where(Source.id == source_id))
         source = result.scalar_one_or_none()
@@ -283,6 +283,7 @@ async def update_source(db: AsyncSession, source_id: str, name: str, slug: str) 
             raise ValueError(f"כינוי '{slug}' כבר בשימוש")
         source.name = name
         source.slug = slug
+        source.payment_type = payment_type
 
 
 async def delete_source(db: AsyncSession, source_id: str) -> None:
