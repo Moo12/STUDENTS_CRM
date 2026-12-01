@@ -327,12 +327,17 @@ async def admin_channel_delete(channel_id: str, db: AsyncSession = Depends(get_d
 
 @router.get("/leads/{student_id}", response_class=HTMLResponse)
 async def student_detail(request: Request, student_id: str, db: AsyncSession = Depends(get_db)):
+    from datetime import datetime, timedelta
     detail = await lead_service.get_student_detail(db, student_id)
     if not detail:
         return RedirectResponse(url="/", status_code=303)
+    now = datetime.utcnow()
     return templates.TemplateResponse("student_detail.html", {
         "request": request,
         **detail,
+        "now": now,
+        "today": now.date(),
+        "tomorrow": (now + timedelta(days=1)).date(),
     })
 
 

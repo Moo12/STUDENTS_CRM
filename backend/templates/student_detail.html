@@ -1,18 +1,37 @@
 {% extends "base.html" %}
 
-{% block title %}{{ student.name }} — שיעורים{% endblock %}
+{% block title %}{{ student.name }}{% endblock %}
 
 {% block content %}
 
 {% set status_labels = {"new": "חדש", "contacted": "פנינו", "active": "פעיל", "inactive": "לא פעיל", "rejected": "נדחה"} %}
 {% set sev_labels = {"urgent": "דחוף", "high": "גבוהה", "medium": "בינונית", "low": "נמוכה"} %}
+{% set lesson_type_labels = {"online": "אונליין", "in_person": "פרונטלי", "hybrid": "היברידי"} %}
+{% set lesson_status_labels = {"scheduled": "מתוכנן", "completed": "הושלם", "canceled": "בוטל", "no_show": "לא הגיע"} %}
+{% set lesson_status_colors = {"scheduled": "var(--accent)", "completed": "#34d399", "canceled": "var(--text-faint)", "no_show": "#f87171"} %}
+{% set wd_labels = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"] %}
+
+{# Pre-compute lesson stats #}
+{% set ns = namespace(upcoming_count=0, past_count=0, completed_count=0, earned=0) %}
+{% for lesson in lessons %}
+  {% if lesson.scheduled_at >= now %}
+    {% set ns.upcoming_count = ns.upcoming_count + 1 %}
+  {% else %}
+    {% set ns.past_count = ns.past_count + 1 %}
+  {% endif %}
+  {% if lesson.status.value == 'completed' %}
+    {% set ns.completed_count = ns.completed_count + 1 %}
+    {% set rate = lesson.lesson_rate if lesson.lesson_rate else (student.lesson_rate if student.lesson_rate else 0) %}
+    {% set ns.earned = ns.earned + rate %}
+  {% endif %}
+{% endfor %}
 
 {# Back link #}
 <div style="margin-bottom:1.125rem;">
   <a href="/" style="font-size:0.8125rem; color:var(--text-faint); text-decoration:none; display:inline-flex; align-items:center; gap:0.3rem; transition:color 0.15s;"
     onmouseover="this.style.color='var(--text-muted)'" onmouseout="this.style.color='var(--text-faint)'">
     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
-    חזרה ללידים
+    חזרה
   </a>
 </div>
 
@@ -35,6 +54,7 @@
         {% if student.lesson_rate %}<span><span style="font-size:0.75rem; color:var(--text-faint);">מחיר:</span> {{ student.lesson_rate | int }}₪</span>{% endif %}
         <span><span style="font-size:0.75rem; color:var(--text-faint);">מקור:</span> {{ source.name }}</span>
         {% if student.channel %}<span><span style="font-size:0.75rem; color:var(--text-faint);">ערוץ:</span> {{ student.channel.name }}</span>{% endif %}
+        <span style="font-size:0.75rem; padding:1px 7px; border-radius:999px; background:var(--surface-2); border:1px solid var(--border-light); color:var(--text-faint);">{{ lesson_type_labels[student.lesson_type.value] }}</span>
       </div>
       {% if student.address %}
       <div style="margin-top:0.25rem; font-size:0.75rem; color:var(--text-faint);"><span style="font-weight:500;">כתובת:</span> {{ student.address }}</div>
@@ -69,64 +89,81 @@
   </div>
 </div>
 
-{# Recurring schedules section #}
-{% set wd_labels = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"] %}
-
+{# Recurring schedules #}
+{% if schedules %}
 <div class="card" style="padding:1.125rem; margin-bottom:1rem;">
   <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
-    <span class="label-section">לוח שיעורים קבוע</span>
+    <span class="label-section">שיעורים קבועים</span>
     <button hx-get="/schedules/new?student_id={{ student.id }}"
       hx-target="#modal-body" hx-swap="innerHTML"
       class="btn btn-secondary btn-sm">
-      + הוסף לוח
+      + הוסף שיעור קבוע
     </button>
   </div>
-
-  {% if schedules %}
   <div style="display:flex; flex-direction:column; gap:0.375rem;">
     {% for sched in schedules %}
     <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;
                 padding:0.625rem 0.75rem; background:var(--surface-2); border-radius:9px;
                 border:1px solid var(--border-light);">
       <div style="display:flex; align-items:center; gap:0.75rem; flex:1; flex-wrap:wrap;">
-        <span style="font-size:0.875rem; font-weight:600; color:var(--text);">
-          {{ wd_labels[sched.weekday] }}
-        </span>
-        <span style="font-size:0.8125rem; color:var(--text-faint);" dir="ltr">{{ sched.lesson_time }}</span>
+        <span style="font-size:0.875rem; font-weight:600; color:var(--text);">{{ wd_labels[sched.weekday] }}</span>
+        <span style="font-size:0.8125rem; color:var(--text-muted);" dir="ltr">{{ sched.lesson_time }}</span>
         <span style="font-size:0.75rem; color:var(--text-faint);">{{ sched.duration_minutes }} דק׳</span>
         {% if sched.lesson_rate %}
         <span style="font-size:0.75rem; color:var(--text-faint);">{{ sched.lesson_rate | int }}₪</span>
         {% endif %}
-        <span style="font-size:0.6875rem; color:var(--text-faint);">
-          מ-{{ sched.starts_on.strftime("%d/%m/%y") }}
-        </span>
+        {% if sched.starts_on.date() > today %}
+        <span style="font-size:0.6875rem; color:var(--text-faint);">מ-{{ sched.starts_on.strftime("%d/%m/%y") }}</span>
+        {% endif %}
       </div>
       <div style="display:flex; gap:0.25rem; flex-shrink:0;">
         <button hx-get="/schedules/{{ sched.id }}/edit"
           hx-target="#modal-body" hx-swap="innerHTML"
           class="btn btn-muted btn-sm">עריכה</button>
         <form method="post" action="/schedules/{{ sched.id }}/delete"
-          onsubmit="return confirm('לבטל לוח קבוע זה? שיעורים עתידיים ימחקו.')" style="display:inline;">
-          <button type="submit" class="btn btn-danger btn-sm">ביטול</button>
+          onsubmit="return confirm('להסיר שיעור קבוע זה? שיעורים עתידיים ימחקו.')" style="display:inline;">
+          <button type="submit" class="btn btn-danger btn-sm">הסר</button>
         </form>
       </div>
     </div>
     {% endfor %}
   </div>
-  {% else %}
-  <p style="font-size:0.8125rem; color:var(--text-faint); text-align:center; padding:1rem 0;">
-    אין לוח שיעורים קבוע
-  </p>
-  {% endif %}
 </div>
+{% else %}
+<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;
+            padding:0.625rem 0.875rem; background:var(--surface); border:1px solid var(--border-light);
+            border-radius:12px;">
+  <span style="font-size:0.8125rem; color:var(--text-faint);">אין שיעורים קבועים</span>
+  <button hx-get="/schedules/new?student_id={{ student.id }}"
+    hx-target="#modal-body" hx-swap="innerHTML"
+    class="btn btn-secondary btn-sm">
+    + הוסף שיעור קבוע
+  </button>
+</div>
+{% endif %}
 
 {# Lessons section #}
-{% set lesson_status_labels = {"scheduled": "מתוכנן", "completed": "הושלם", "canceled": "בוטל", "no_show": "לא הגיע"} %}
-{% set lesson_status_colors = {"scheduled": "var(--accent)", "completed": "#34d399", "canceled": "var(--text-faint)", "no_show": "#f87171"} %}
+<div class="card" style="padding:1.125rem; margin-bottom:1rem;"
+  x-data="{
+    filter: 'upcoming',
+    showMoreUpcoming: false,
+    showPast: false,
+    upcomingCount: {{ ns.upcoming_count }},
+    pastCount: {{ ns.past_count }},
+  }">
 
-<div class="card" style="padding:1.125rem; margin-bottom:1rem;">
-  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
-    <span class="label-section">שיעורים</span>
+  {# Header: title + stats strip + add button #}
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.625rem; gap:0.5rem; flex-wrap:wrap;">
+    <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+      <span class="label-section">שיעורים</span>
+      {% if lessons %}
+      <div style="display:flex; gap:0.375rem; font-size:0.75rem; color:var(--text-faint); flex-wrap:wrap;">
+        <span>{{ lessons | length }} סה״כ</span>
+        {% if ns.completed_count > 0 %}<span>· {{ ns.completed_count }} הושלמו</span>{% endif %}
+        {% if ns.earned > 0 %}<span>· {{ ns.earned | int }}₪</span>{% endif %}
+      </div>
+      {% endif %}
+    </div>
     <button hx-get="/lessons/new?student_id={{ student.id }}"
       hx-target="#modal-body" hx-swap="innerHTML"
       class="btn btn-primary btn-sm">
@@ -134,34 +171,81 @@
     </button>
   </div>
 
+  {# Filter pills #}
+  {% if lessons %}
+  <div style="display:flex; gap:0.375rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+    <button class="pill" :class="filter==='upcoming' ? 'pill-on' : 'pill-off'"
+      @click="filter='upcoming'; showMoreUpcoming=false; showPast=false">עתידיים</button>
+    <button class="pill" :class="filter==='all' ? 'pill-on' : 'pill-off'"
+      @click="filter='all'">הכל</button>
+    <button class="pill" :class="filter==='completed' ? 'pill-on' : 'pill-off'"
+      @click="filter='completed'">הושלם</button>
+    <button class="pill" :class="filter==='no_show' ? 'pill-on' : 'pill-off'"
+      @click="filter='no_show'">לא הגיע</button>
+    <button class="pill" :class="filter==='canceled' ? 'pill-on' : 'pill-off'"
+      @click="filter='canceled'">בוטל</button>
+  </div>
+  {% endif %}
+
+  {# Lesson rows #}
   {% if lessons %}
   <div style="display:flex; flex-direction:column; gap:0.375rem;">
+    {% set loop_ns = namespace(upcoming_idx=0) %}
     {% for lesson in lessons %}
-    <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;
-                padding:0.625rem 0.75rem; background:var(--surface-2); border-radius:9px;
-                border:1px solid var(--border-light);">
-      <div style="display:flex; align-items:center; gap:0.75rem; flex:1; min-width:0; flex-wrap:wrap;">
-        <span style="font-size:0.875rem; font-weight:600; color:var(--text); white-space:nowrap;" dir="ltr">
-          {{ lesson.scheduled_at.strftime("%d/%m/%y") }}
+    {% set is_upcoming = lesson.scheduled_at >= now %}
+    {% if is_upcoming %}{% set loop_ns.upcoming_idx = loop_ns.upcoming_idx + 1 %}{% endif %}
+
+    {% if lesson.scheduled_at.date() == today %}
+      {% set date_label = "היום" %}
+      {% set date_color = "#10b981" %}
+    {% elif lesson.scheduled_at.date() == tomorrow %}
+      {% set date_label = "מחר" %}
+      {% set date_color = "var(--accent)" %}
+    {% else %}
+      {% set date_label = lesson.scheduled_at.strftime("%d/%m/%y") %}
+      {% set date_color = "var(--text)" %}
+    {% endif %}
+
+    <div
+      data-upcoming="{{ 'true' if is_upcoming else 'false' }}"
+      data-status="{{ lesson.status.value }}"
+      data-upcoming-idx="{{ loop_ns.upcoming_idx if is_upcoming else 0 }}"
+      x-show="
+        (filter === 'upcoming' && $el.dataset.upcoming === 'true' && (showMoreUpcoming || parseInt($el.dataset.upcomingIdx) <= 5)) ||
+        (filter === 'upcoming' && $el.dataset.upcoming === 'false' && showPast) ||
+        filter === 'all' ||
+        (filter !== 'upcoming' && filter !== 'all' && $el.dataset.status === filter)
+      "
+      style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;
+             padding:0.625rem 0.75rem; background:var(--surface-2); border-radius:9px;
+             border:1px solid var(--border-light);">
+
+      <div style="display:flex; align-items:center; gap:0.5rem 0.75rem; flex:1; min-width:0; flex-wrap:wrap;">
+        <span style="font-size:0.875rem; font-weight:700; color:{{ date_color }}; white-space:nowrap; min-width:3.5rem;" dir="ltr">
+          {{ date_label }}
         </span>
-        <span style="font-size:0.8125rem; color:var(--text-faint);" dir="ltr">
+        <span style="font-size:0.8125rem; color:var(--text-faint); white-space:nowrap;" dir="ltr">
           {{ lesson.scheduled_at.strftime("%H:%M") }}
         </span>
         <span style="font-size:0.75rem; color:var(--text-faint);">{{ lesson.duration_minutes }} דק׳</span>
-        <span style="font-size:0.6875rem; padding:0.125rem 0.5rem; border-radius:999px;
+        <span style="font-size:0.6875rem; padding:0.125rem 0.5rem; border-radius:999px; white-space:nowrap;
                      border:1px solid {{ lesson_status_colors[lesson.status.value] }};
                      color:{{ lesson_status_colors[lesson.status.value] }};">
           {{ lesson_status_labels[lesson.status.value] }}
         </span>
-        {% if lesson.lesson_rate %}
+        {% if lesson.lesson_rate and lesson.lesson_rate != student.lesson_rate %}
         <span style="font-size:0.75rem; color:var(--text-faint);">{{ lesson.lesson_rate | int }}₪</span>
         {% endif %}
+        {% if lesson.schedule_id %}
+        <span style="font-size:0.75rem; color:var(--text-faint);" title="שיעור קבוע">↻</span>
+        {% endif %}
         {% if lesson.notes %}
-        <span style="font-size:0.8125rem; color:var(--text-muted); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:200px;">
-          {{ lesson.notes }}
+        <span style="font-size:0.8125rem; color:var(--text-muted); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:14rem;">
+          {{ lesson.notes | truncate(55, true, '…') }}
         </span>
         {% endif %}
       </div>
+
       <div style="display:flex; gap:0.25rem; flex-shrink:0;">
         <button hx-get="/lessons/{{ lesson.id }}/edit"
           hx-target="#modal-body" hx-swap="innerHTML"
@@ -174,6 +258,24 @@
     </div>
     {% endfor %}
   </div>
+
+  {# "Show more upcoming" — only when >5 upcoming and in upcoming filter #}
+  <div x-show="filter === 'upcoming' && !showMoreUpcoming && upcomingCount > 5"
+       style="text-align:center; padding-top:0.5rem; display:none;">
+    <button class="btn btn-link" style="font-size:0.8125rem;" @click="showMoreUpcoming=true">
+      הצג {{ ns.upcoming_count - 5 }} שיעורים קרובים נוספים ▾
+    </button>
+  </div>
+
+  {# "Show past" toggle — only in upcoming filter #}
+  <div x-show="filter === 'upcoming' && pastCount > 0"
+       style="text-align:center; padding-top:0.375rem; display:none;">
+    <button class="btn btn-link" style="font-size:0.75rem; color:var(--text-faint);"
+      @click="showPast=!showPast"
+      x-text="showPast ? 'הסתר שיעורים קודמים' : 'הצג שיעורים קודמים ({{ ns.past_count }})'">
+    </button>
+  </div>
+
   {% else %}
   <p style="font-size:0.8125rem; color:var(--text-faint); text-align:center; padding:1.5rem 0;">
     אין שיעורים רשומים עדיין
@@ -185,8 +287,8 @@
 <div x-data="{ open: false, kind: 'note' }" style="margin-bottom:1rem;">
 
   <button @click="open = true" x-show="!open"
-    class="btn btn-link" style="display:flex; align-items:center; gap:0.3rem; font-size:0.875rem;">
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+    class="btn btn-secondary" style="display:flex; align-items:center; gap:0.3rem; font-size:0.8125rem; width:100%; justify-content:center;">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
     הוסף הערה / משימה
   </button>
 
@@ -280,12 +382,7 @@
 </div>
 
 {% else %}
-<div style="text-align:center; padding:4rem 1rem;">
-  <div style="width:44px; height:44px; margin:0 auto 0.75rem; background:var(--surface-2); border:1px solid var(--border); border-radius:12px; display:flex; align-items:center; justify-content:center; color:var(--text-faint);">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
-  </div>
-  <p style="font-size:0.8125rem; color:var(--text-faint);">אין הערות עדיין</p>
-</div>
+<p style="font-size:0.8125rem; color:var(--text-faint); text-align:center; padding:1.5rem 0;">אין הערות עדיין</p>
 {% endif %}
 
 {% endblock %}
