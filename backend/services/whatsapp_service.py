@@ -72,25 +72,30 @@ async def search_students(
 async def log_message(
     db: AsyncSession,
     student_id: str,
-    parent_id: str,
     direction: MessageDirection,
     body: str,
     sent_at: datetime,
     whatsapp_message_id: Optional[str] = None,
 ) -> WhatsAppMessage:
-    """Log a WhatsApp message. Silently skips if whatsapp_message_id already exists."""
-    if whatsapp_message_id:
-        existing = await db.execute(
-            select(WhatsAppMessage).where(WhatsAppMessage.whatsapp_message_id == whatsapp_message_id)
-        )
-        if existing.scalar_one_or_none():
-            logger.info("WhatsApp message %s already logged, skipping", whatsapp_message_id)
-            return existing.scalar_one_or_none()
-
+    """Log a WhatsApp message. Raises ValueError if student_id unknown. Skips duplicates."""
     async with db.begin():
+        s_result = await db.execute(select(Student).where(Student.id == student_id))
+        student = s_result.scalar_one_or_none()
+        if not student:
+            raise ValueError("student_id not found")
+
+        if whatsapp_message_id:
+            ex_result = await db.execute(
+                select(WhatsAppMessage).where(WhatsAppMessage.whatsapp_message_id == whatsapp_message_id)
+            )
+            existing = ex_result.scalar_one_or_none()
+            if existing:
+                logger.info("WhatsApp message %s already logged, skipping", whatsapp_message_id)
+                return existing
+
         msg = WhatsAppMessage(
             student_id=student_id,
-            parent_id=parent_id,
+            parent_id=student.parent_id,
             direction=direction,
             body=body,
             sent_at=sent_at,

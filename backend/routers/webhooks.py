@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.database import get_db
 from backend.middleware.auth import verify_webhook_secret
-from backend.models.lead import MessageDirection, Student
+from backend.models.lead import MessageDirection
 from backend.schemas.api import WhatsAppIngest, WhatsAppLogResponse
 from backend.schemas.lead import IngestEnvelope, LeadResponse
 from backend.services import lead_service, whatsapp_service
@@ -55,19 +55,16 @@ async def log_whatsapp_message(
     except ValueError:
         raise HTTPException(status_code=422, detail=f"Invalid direction: {body.direction}")
 
-    from sqlalchemy import select
-    result = await db.execute(select(Student).where(Student.id == body.student_id))
-    student = result.scalar_one_or_none()
-    if not student:
-        raise HTTPException(status_code=422, detail="student_id not found")
+    try:
+        msg = await whatsapp_service.log_message(
+            db,
+            student_id=body.student_id,
+            direction=direction,
+            body=body.body,
+            sent_at=body.sent_at,
+            whatsapp_message_id=body.whatsapp_message_id,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
-    msg = await whatsapp_service.log_message(
-        db,
-        student_id=body.student_id,
-        parent_id=student.parent_id,
-        direction=direction,
-        body=body.body,
-        sent_at=body.sent_at,
-        whatsapp_message_id=body.whatsapp_message_id,
-    )
     return WhatsAppLogResponse(status="logged", message_id=msg.id)
