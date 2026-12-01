@@ -1,0 +1,276 @@
+{
+  "name": "whatsapp_lead_listener",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "e2cd5963-dba9-43bf-a9bb-ac60fa688862",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [0, 0],
+      "id": "e1a4fd55-a6ce-4b2e-a75c-94ac30791105",
+      "name": "Webhook",
+      "webhookId": "e2cd5963-dba9-43bf-a9bb-ac60fa688862"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "df1b1f43-00b3-4e1a-ba31-a3262ce0be9a",
+              "leftValue": "={{ $json.body.data.key.remoteJid }}",
+              "rightValue": "972552957146",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            },
+            {
+              "id": "fe8a4de7-ff3a-4338-a6c0-117dd4c488e0",
+              "leftValue": "={{ $json.body.data.key.fromMe }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [256, 0],
+      "id": "ad1553d1-068b-4fb8-be3b-ffafdb217313",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.body.data.message.conversation;\nif (!text) return [];\n\n// Pattern 1: \"הנה הפרטים של NAME (כיתה GRADE)\" / \"הורה: NAME | PHONE\"\nconst p1Student = text.match(/הנה הפרטים של (.+?) \\(כיתה (.+?)\\)/);\nconst p1Parent  = text.match(/הורה: (.+?) \\| (\\d+)/);\n\n// Pattern 2: \"תלמיד: NAME\" with separate grade / phone / parent name lines\nconst p2Student = text.match(/תלמיד: (.+)/);\nconst p2Grade   = text.match(/כיתה: (?:כיתה )?(.+)/);\nconst p2Phone   = text.match(/טלפון הורה: ([\\d\\-]+)/);\nconst p2Parent  = text.match(/שם הורה: (.+)/);\n\n// Shared fields (same label in both patterns)\nconst subjectMatch = text.match(/מקצוע: (.+)/);\nconst addressMatch = text.match(/כתובת: (.+)/);\nconst notesMatch   = text.match(/הערות: (.+)/);\n\nlet studentName, grade, parentName, rawPhone;\n\nif (p1Student && p1Parent) {\n  studentName = p1Student[1].trim();\n  grade       = p1Student[2].trim();\n  parentName  = p1Parent[1].trim();\n  rawPhone    = p1Parent[2].trim();\n} else if (p2Student && p2Phone && p2Parent) {\n  studentName = p2Student[1].trim();\n  grade       = p2Grade ? p2Grade[1].trim() : null;\n  parentName  = p2Parent[1].trim();\n  rawPhone    = p2Phone[1].trim();\n} else {\n  return [];\n}\n\n// Normalize to E.164: handles 05XXXXXXXX, 972XXXXXXXXX, 00972XXXXXXXXX\nfunction normalizePhone(raw) {\n  const d = raw.replace(/\\D/g, '').replace(/^00/, '');\n  if (d.startsWith('0')) return '+972' + d.slice(1);\n  if (d.startsWith('972')) return '+' + d;\n  return '+' + d;\n}\n\nconst phone_e164  = normalizePhone(rawPhone);\nconst notes       = notesMatch ? notesMatch[1].trim() : null;\nconst lesson_type = (notes && notes.includes('אונליין')) ? 'online' : 'in_person';\n// Strip WhatsApp bold asterisks (*text*) from address\nconst address     = addressMatch ? addressMatch[1].trim().replace(/\\*/g, '') : null;\n\nreturn [{\n  json: {\n    source: 'lytner',\n    event: 'new_lead',\n    payload: {\n      external_lead_id: null,\n      parent: {\n        name: parentName,\n        phone: phone_e164,\n        email: null,\n      },\n      student: {\n        name: studentName,\n        grade: grade,\n        subject: subjectMatch ? subjectMatch[1].trim() : null,\n        address: address,\n        notes: notes,\n        lesson_type: lesson_type,\n        custom_metadata: { raw_whatsapp_text: text },\n      },\n    },\n  },\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [576, -96],
+      "id": "8afd0273-0159-4ed6-ae23-9a21f861d8d1",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://tutor-crm:8000/api/webhooks/ingest",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [880, -96],
+      "id": "578bb22c-ff04-45b5-ab35-4d5722929b23",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "OTEElzSm6nN60akd",
+          "name": "Unnamed credential"
+        },
+        "httpHeaderAuth": {
+          "id": "Mrg1AVMekRTuPolu",
+          "name": "CRM Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "http://tutor-crm:8000/api/students",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "phone",
+              "value": "={{ '+' + $json.body.data.key.remoteJid.split('@')[0] }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [576, 160],
+      "id": "78aac947-1fb3-424d-8abf-70febb6d4cfe",
+      "name": "Lookup Student",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Mrg1AVMekRTuPolu",
+          "name": "CRM Webhook Secret"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b1c2d3e4-f5a6-7b8c-9d0e-1f2a3b4c5d6e",
+              "leftValue": "={{ $json.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [880, 160],
+      "id": "c3d4e5f6-a7b8-c9d0-e1f2-a3b4c5d6e7f8",
+      "name": "If Found"
+    },
+    {
+      "parameters": {
+        "jsCode": "// students array from GET /api/students\nconst students = $input.first().json;\n\n// original webhook payload\nconst wd = $('Webhook').first().json.body.data;\n\n// skip group chats\nif (wd.key.remoteJid.endsWith('@g.us')) return [];\n\nconst direction = wd.key.fromMe ? 'outbound' : 'inbound';\nconst body = wd.message?.conversation\n  || wd.message?.extendedTextMessage?.text\n  || '[קובץ מדיה]';\nconst sentAt = new Date(wd.messageTimestamp * 1000).toISOString();\nconst messageId = wd.key.id;\n\n// one output item per student (parent may have multiple children)\nreturn students.map(item => ({\n  json: {\n    student_id: item.student.id,\n    direction,\n    body,\n    sent_at: sentAt,\n    // unique per student so dedup works when parent has >1 child\n    whatsapp_message_id: messageId + '_' + item.student.id,\n  }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1184, 160],
+      "id": "d4e5f6a7-b8c9-d0e1-f2a3-b4c5d6e7f8a9",
+      "name": "Prepare Messages"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://tutor-crm:8000/api/webhooks/whatsapp",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1488, 160],
+      "id": "e5f6a7b8-c9d0-e1f2-a3b4-c5d6e7f8a9b0",
+      "name": "Log WhatsApp Message",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "Mrg1AVMekRTuPolu",
+          "name": "CRM Webhook Secret"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lookup Student",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Student": {
+      "main": [
+        [
+          {
+            "node": "If Found",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Found": {
+      "main": [
+        [
+          {
+            "node": "Prepare Messages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Prepare Messages": {
+      "main": [
+        [
+          {
+            "node": "Log WhatsApp Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "d005127d-9b12-45c2-88f7-f5539d0bbe99",
+  "meta": {
+    "instanceId": "056e3fd7253eb15c9319d66e553c7044c338261587a88b2e2c3c734f3153b1ac"
+  },
+  "nodeGroups": [],
+  "id": "iKPkpJcNgElkkXbW",
+  "tags": []
+}
