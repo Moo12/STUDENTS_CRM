@@ -3,7 +3,9 @@
 </script>
 <div style="padding-bottom:0.25rem;">
 
-  <form method="post" action="{{ action_url }}" style="display:flex; flex-direction:column; gap:1rem;">
+  <form method="post" action="{{ action_url }}"
+        x-data="{ status: '{{ lesson.status.value if lesson else 'scheduled' }}' }"
+        style="display:flex; flex-direction:column; gap:1rem;">
     <input type="hidden" name="student_id" value="{{ student_id }}">
 
     {# Date + Time #}
@@ -33,7 +35,7 @@
       <div>
         <label class="field-label">סטטוס</label>
         {% set status_labels = {"scheduled": "מתוכנן", "completed": "הושלם", "canceled": "בוטל", "no_show": "לא הגיע"} %}
-        <select name="status" class="field">
+        <select name="status" class="field" @change="status = $event.target.value">
           {% for s, label in status_labels.items() %}
           <option value="{{ s }}"
             {% if lesson and lesson.status.value == s %}selected
@@ -42,6 +44,51 @@
           </option>
           {% endfor %}
         </select>
+      </div>
+    </div>
+
+    {# Cancellation fields — only shown when status = canceled #}
+    <div x-show="status === 'canceled'" x-transition
+         style="border: 1.5px solid var(--border); border-radius:10px; padding:0.875rem;
+                background:var(--surface-2); display:flex; flex-direction:column; gap:0.75rem;">
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.625rem;">
+        <div>
+          <label class="field-label">יוזם הביטול</label>
+          <select name="cancel_initiator" class="field">
+            <option value="">—</option>
+            <option value="student"
+              {% if lesson and lesson.cancel_initiator and lesson.cancel_initiator.value == 'student' %}selected{% endif %}>
+              התלמיד</option>
+            <option value="parent"
+              {% if lesson and lesson.cancel_initiator and lesson.cancel_initiator.value == 'parent' %}selected{% endif %}>
+              ההורה</option>
+            <option value="tutor"
+              {% if lesson and lesson.cancel_initiator and lesson.cancel_initiator.value == 'tutor' %}selected{% endif %}>
+              המורה</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label">חיוב</label>
+          <select name="cancel_charge" class="field">
+            <option value="">—</option>
+            <option value="none"
+              {% if lesson and lesson.cancel_charge and lesson.cancel_charge.value == 'none' %}selected{% endif %}>
+              לא לחייב</option>
+            <option value="full"
+              {% if lesson and lesson.cancel_charge and lesson.cancel_charge.value == 'full' %}selected{% endif %}>
+              לחייב מלא</option>
+            <option value="partial"
+              {% if lesson and lesson.cancel_charge and lesson.cancel_charge.value == 'partial' %}selected{% endif %}>
+              לחייב חלקית</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="field-label">סיבת הביטול</label>
+        <input type="text" name="cancel_reason"
+          value="{{ lesson.cancel_reason or '' if lesson else '' }}"
+          placeholder="פירוט אופציונלי..."
+          class="field">
       </div>
     </div>
 

@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import create_session_cookie, delete_session_cookie
-from backend.models.lead import Channel, Lesson, LessonLocation, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, RecurringSchedule, Source, Student, StudentStatus
+from backend.models.lead import CancelCharge, CancelInitiator, Channel, Lesson, LessonLocation, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, RecurringSchedule, Source, Student, StudentStatus
 from backend.services import lesson_service
 from backend.schemas.lead import normalize_phone_e164
 from backend.services import lead_service
@@ -400,6 +400,9 @@ async def lesson_create(
     lesson_rate: str = Form(""),
     location: str = Form(""),
     notes: str = Form(""),
+    cancel_initiator: str = Form(""),
+    cancel_charge: str = Form(""),
+    cancel_reason: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
     from datetime import datetime
@@ -413,6 +416,9 @@ async def lesson_create(
         lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
         location=LessonLocation(location) if location.strip() else None,
         notes=notes,
+        cancel_initiator=CancelInitiator(cancel_initiator) if cancel_initiator.strip() else None,
+        cancel_charge=CancelCharge(cancel_charge) if cancel_charge.strip() else None,
+        cancel_reason=cancel_reason,
     )
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
 
@@ -444,6 +450,9 @@ async def lesson_update(
     lesson_rate: str = Form(""),
     location: str = Form(""),
     notes: str = Form(""),
+    cancel_initiator: str = Form(""),
+    cancel_charge: str = Form(""),
+    cancel_reason: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
     from datetime import datetime
@@ -457,6 +466,9 @@ async def lesson_update(
         lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
         location=LessonLocation(location) if location.strip() else None,
         notes=notes,
+        cancel_initiator=CancelInitiator(cancel_initiator) if cancel_initiator.strip() else None,
+        cancel_charge=CancelCharge(cancel_charge) if cancel_charge.strip() else None,
+        cancel_reason=cancel_reason,
     )
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
 

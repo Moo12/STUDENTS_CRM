@@ -47,6 +47,18 @@ class LessonStatus(str, PyEnum):
     no_show   = "no_show"
 
 
+class CancelInitiator(str, PyEnum):
+    student = "student"  # התלמיד
+    parent  = "parent"   # ההורה
+    tutor   = "tutor"    # המורה
+
+
+class CancelCharge(str, PyEnum):
+    none    = "none"     # לא לחייב
+    full    = "full"     # לחייב מלא
+    partial = "partial"  # לחייב חלקית
+
+
 class LessonLocation(str, PyEnum):
     student_place = "student_place"  # אצל התלמיד
     my_place      = "my_place"       # אצלי
@@ -211,6 +223,13 @@ class Lesson(Base):
         Enum(LessonLocation, name="lesson_location"), nullable=True
     )
     notes: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    cancel_initiator: Mapped[Optional[CancelInitiator]] = mapped_column(
+        Enum(CancelInitiator, name="cancel_initiator"), nullable=True
+    )
+    cancel_charge: Mapped[Optional[CancelCharge]] = mapped_column(
+        Enum(CancelCharge, name="cancel_charge"), nullable=True
+    )
+    cancel_reason: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     extra: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

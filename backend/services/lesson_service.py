@@ -4,7 +4,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.lead import Lesson, LessonLocation, LessonStatus, RecurringSchedule
+from backend.models.lead import CancelCharge, CancelInitiator, Lesson, LessonLocation, LessonStatus, RecurringSchedule
 
 SCHEDULE_HORIZON_WEEKS = 8
 
@@ -176,7 +176,11 @@ async def create_lesson(
     lesson_rate: Optional[float] = None,
     location: Optional[LessonLocation] = None,
     notes: Optional[str] = None,
+    cancel_initiator: Optional[CancelInitiator] = None,
+    cancel_charge: Optional[CancelCharge] = None,
+    cancel_reason: Optional[str] = None,
 ) -> Lesson:
+    is_canceled = status == LessonStatus.canceled
     async with db.begin():
         lesson = Lesson(
             student_id=student_id,
@@ -186,6 +190,9 @@ async def create_lesson(
             lesson_rate=lesson_rate if lesson_rate else None,
             location=location,
             notes=notes.strip() if notes else None,
+            cancel_initiator=cancel_initiator if is_canceled else None,
+            cancel_charge=cancel_charge if is_canceled else None,
+            cancel_reason=cancel_reason.strip() if (is_canceled and cancel_reason) else None,
         )
         db.add(lesson)
         await db.flush()
@@ -201,7 +208,11 @@ async def update_lesson(
     lesson_rate: Optional[float] = None,
     location: Optional[LessonLocation] = None,
     notes: Optional[str] = None,
+    cancel_initiator: Optional[CancelInitiator] = None,
+    cancel_charge: Optional[CancelCharge] = None,
+    cancel_reason: Optional[str] = None,
 ) -> Lesson:
+    is_canceled = status == LessonStatus.canceled
     async with db.begin():
         result = await db.execute(select(Lesson).where(Lesson.id == lesson_id))
         lesson = result.scalar_one_or_none()
@@ -213,6 +224,9 @@ async def update_lesson(
         lesson.lesson_rate = lesson_rate if lesson_rate else None
         lesson.location = location
         lesson.notes = notes.strip() if notes else None
+        lesson.cancel_initiator = cancel_initiator if is_canceled else None
+        lesson.cancel_charge = cancel_charge if is_canceled else None
+        lesson.cancel_reason = cancel_reason.strip() if (is_canceled and cancel_reason) else None
     return lesson
 
 

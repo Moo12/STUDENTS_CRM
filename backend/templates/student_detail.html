@@ -11,6 +11,8 @@
 {% set lesson_status_colors = {"scheduled": "var(--accent)", "completed": "#34d399", "canceled": "var(--text-faint)", "no_show": "#f87171"} %}
 {% set wd_labels = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"] %}
 {% set location_labels = {"student_place": "אצל התלמיד", "my_place": "אצלי", "online": "אונליין"} %}
+{% set cancel_initiator_labels = {"student": "ביטל התלמיד", "parent": "ביטל ההורה", "tutor": "ביטלתי"} %}
+{% set cancel_charge_labels = {"none": "לא חויב", "full": "חויב מלא", "partial": "חויב חלקית"} %}
 
 {# Pre-compute lesson stats #}
 {% set ns = namespace(upcoming_count=0, past_count=0, completed_count=0, earned=0) %}
@@ -249,6 +251,15 @@
                      color:{{ lesson_status_colors[lesson.status.value] }};">
           {{ lesson_status_labels[lesson.status.value] }}
         </span>
+        {% if lesson.status.value == 'canceled' and lesson.cancel_initiator %}
+        <span style="font-size:0.75rem; color:var(--text-faint);">{{ cancel_initiator_labels[lesson.cancel_initiator.value] }}</span>
+        {% endif %}
+        {% if lesson.status.value == 'canceled' and lesson.cancel_charge %}
+        <span style="font-size:0.75rem; color:var(--text-faint);">· {{ cancel_charge_labels[lesson.cancel_charge.value] }}</span>
+        {% endif %}
+        {% if lesson.status.value == 'canceled' and lesson.cancel_reason %}
+        <span style="font-size:0.75rem; color:var(--text-faint); font-style:italic;">{{ lesson.cancel_reason | truncate(40, true, '…') }}</span>
+        {% endif %}
         {% if lesson.location %}
         <span style="font-size:0.75rem; color:var(--text-faint);">{{ location_labels[lesson.location.value] }}</span>
         {% endif %}
