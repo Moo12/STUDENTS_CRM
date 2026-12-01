@@ -120,7 +120,7 @@ Upsert a lead (parent + student) from an external source (e.g. n8n lead-capture 
 
 Log an inbound or outbound WhatsApp message on a student's timeline. Typically called by n8n after resolving the student via `GET /api/students?phone=...`.
 
-> **Status:** planned — not yet implemented. See [whatsapp-logging.md](./whatsapp-logging.md).
+> **Status:** live.
 
 **Request body:**
 ```json
@@ -155,3 +155,40 @@ Log an inbound or outbound WhatsApp message on a student's timeline. Typically c
 | `401` | Missing or wrong `X-Webhook-Secret` |
 | `422` | Validation error — response body contains `detail` |
 | `500` | Unexpected server error |
+
+---
+
+## Testing from the server
+
+SSH into `root@174.138.105.11` and run against `localhost:8000`. Replace `<SECRET>` with the value of `WEBHOOK_SECRET` in `/opt/tutor-crm/.env`.
+
+**Look up a known parent phone:**
+```bash
+curl -s 'http://localhost:8000/api/students?phone=%2B972502214582' \
+  -H 'X-Webhook-Secret: <SECRET>' | python3 -m json.tool
+```
+
+**Log a test WhatsApp message:**
+```bash
+curl -s -X POST 'http://localhost:8000/api/webhooks/whatsapp' \
+  -H 'X-Webhook-Secret: <SECRET>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "student_id": "<student_id from lookup>",
+    "direction": "outbound",
+    "body": "test message",
+    "sent_at": "2026-12-01T10:00:00+02:00",
+    "whatsapp_message_id": "TEST_MSG_001"
+  }' | python3 -m json.tool
+```
+
+**Remove test messages from SQLite:**
+```bash
+# Remove a specific test message by ID
+sqlite3 /opt/tutor-crm/data/crm.db \
+  "DELETE FROM whatsapp_messages WHERE whatsapp_message_id = 'TEST_MSG_001';"
+
+# Remove all test messages (prefix-based)
+sqlite3 /opt/tutor-crm/data/crm.db \
+  "DELETE FROM whatsapp_messages WHERE whatsapp_message_id LIKE 'TEST_%';"
+```
