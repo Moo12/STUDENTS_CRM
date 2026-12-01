@@ -385,7 +385,7 @@ async def lesson_create(
     scheduled_time: str = Form(...),
     duration_minutes: int = Form(60),
     status: str = Form("scheduled"),
-    lesson_rate: Optional[float] = Form(None),
+    lesson_rate: str = Form(""),
     notes: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
@@ -397,7 +397,7 @@ async def lesson_create(
         scheduled_at=scheduled_at,
         duration_minutes=duration_minutes,
         status=LessonStatus(status),
-        lesson_rate=lesson_rate,
+        lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
         notes=notes,
     )
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
@@ -426,7 +426,7 @@ async def lesson_update(
     scheduled_time: str = Form(...),
     duration_minutes: int = Form(60),
     status: str = Form("scheduled"),
-    lesson_rate: Optional[float] = Form(None),
+    lesson_rate: str = Form(""),
     notes: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
@@ -438,7 +438,7 @@ async def lesson_update(
         scheduled_at=scheduled_at,
         duration_minutes=duration_minutes,
         status=LessonStatus(status),
-        lesson_rate=lesson_rate,
+        lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
         notes=notes,
     )
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
@@ -468,7 +468,7 @@ async def schedule_create(
     weekday: int = Form(...),
     lesson_time: str = Form(...),
     duration_minutes: int = Form(60),
-    lesson_rate: Optional[float] = Form(None),
+    lesson_rate: str = Form(""),
     starts_on: str = Form(...),
     db: AsyncSession = Depends(get_db),
 ):
@@ -480,7 +480,7 @@ async def schedule_create(
         weekday=weekday,
         lesson_time=lesson_time,
         duration_minutes=duration_minutes,
-        lesson_rate=lesson_rate,
+        lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
         starts_on=starts,
     )
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
@@ -507,7 +507,7 @@ async def schedule_update(
     weekday: int = Form(...),
     lesson_time: str = Form(...),
     duration_minutes: int = Form(60),
-    lesson_rate: Optional[float] = Form(None),
+    lesson_rate: str = Form(""),
     starts_on: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
@@ -519,7 +519,7 @@ async def schedule_update(
         weekday=weekday,
         lesson_time=lesson_time,
         duration_minutes=duration_minutes,
-        lesson_rate=lesson_rate,
+        lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
         starts_on=starts,
     )
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
