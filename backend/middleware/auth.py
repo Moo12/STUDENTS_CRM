@@ -8,7 +8,7 @@ from starlette.responses import JSONResponse, RedirectResponse
 
 from backend.config import settings
 
-EXEMPT_PREFIXES = ("/login", "/static/", "/api/webhooks/", "/health")
+EXEMPT_PREFIXES = ("/login", "/static/", "/api/", "/health")
 
 
 def _signer() -> TimestampSigner:

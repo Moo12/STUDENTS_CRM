@@ -1,0 +1,110 @@
+import logging
+from datetime import datetime
+from typing import Optional
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.models.lead import MessageDirection, Parent, Student, WhatsAppMessage
+from backend.schemas.lead import normalize_phone_e164
+
+logger = logging.getLogger(__name__)
+
+
+async def get_students_by_phone(db: AsyncSession, phone_raw: str) -> list[dict]:
+    """Return all {student, parent, source} dicts for a given parent phone."""
+    from sqlalchemy.orm import selectinload
+    from backend.models.lead import Source
+
+    phone = normalize_phone_e164(phone_raw)
+    result = await db.execute(
+        select(Student, Parent)
+        .join(Parent, Student.parent_id == Parent.id)
+        .where(Parent.phone_e164 == phone)
+    )
+    rows = result.all()
+    if not rows:
+        return []
+
+    out = []
+    for student, parent in rows:
+        src_result = await db.execute(
+            select(Source).where(Source.id == student.source_id)
+        )
+        source = src_result.scalar_one_or_none()
+        out.append({"student": student, "parent": parent, "source": source})
+    return out
+
+
+async def search_students(
+    db: AsyncSession,
+    phone: Optional[str] = None,
+    student_name: Optional[str] = None,
+    parent_name: Optional[str] = None,
+    status: Optional[str] = None,
+) -> list[dict]:
+    """Generic student search — all params are optional and ANDed."""
+    from backend.models.lead import Source, StudentStatus
+
+    query = select(Student, Parent).join(Parent, Student.parent_id == Parent.id)
+
+    if phone:
+        normalized = normalize_phone_e164(phone)
+        query = query.where(Parent.phone_e164 == normalized)
+    if student_name:
+        query = query.where(Student.name.ilike(f"%{student_name}%"))
+    if parent_name:
+        query = query.where(Parent.name.ilike(f"%{parent_name}%"))
+    if status:
+        query = query.where(Student.status == StudentStatus(status))
+
+    result = await db.execute(query)
+    rows = result.all()
+
+    out = []
+    for student, parent in rows:
+        src_result = await db.execute(select(Source).where(Source.id == student.source_id))
+        source = src_result.scalar_one_or_none()
+        out.append({"student": student, "parent": parent, "source": source})
+    return out
+
+
+async def log_message(
+    db: AsyncSession,
+    student_id: str,
+    parent_id: str,
+    direction: MessageDirection,
+    body: str,
+    sent_at: datetime,
+    whatsapp_message_id: Optional[str] = None,
+) -> WhatsAppMessage:
+    """Log a WhatsApp message. Silently skips if whatsapp_message_id already exists."""
+    if whatsapp_message_id:
+        existing = await db.execute(
+            select(WhatsAppMessage).where(WhatsAppMessage.whatsapp_message_id == whatsapp_message_id)
+        )
+        if existing.scalar_one_or_none():
+            logger.info("WhatsApp message %s already logged, skipping", whatsapp_message_id)
+            return existing.scalar_one_or_none()
+
+    async with db.begin():
+        msg = WhatsAppMessage(
+            student_id=student_id,
+            parent_id=parent_id,
+            direction=direction,
+            body=body,
+            sent_at=sent_at,
+            whatsapp_message_id=whatsapp_message_id,
+        )
+        db.add(msg)
+        await db.flush()
+    return msg
+
+
+async def get_messages_for_student(db: AsyncSession, student_id: str) -> list[WhatsAppMessage]:
+    result = await db.execute(
+        select(WhatsAppMessage)
+        .where(WhatsAppMessage.student_id == student_id)
+        .order_by(WhatsAppMessage.sent_at.desc())
+    )
+    return list(result.scalars().all())

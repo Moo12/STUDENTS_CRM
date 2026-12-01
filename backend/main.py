@@ -2,7 +2,7 @@ import logging
 
 from fastapi import FastAPI
 from backend.middleware.auth import SessionAuthMiddleware
-from backend.routers import ui, webhooks
+from backend.routers import api, ui, webhooks
 
 logging.basicConfig(level=logging.INFO)
 
@@ -10,6 +10,7 @@ app = FastAPI(title="Tutoring CRM", docs_url=None, redoc_url=None)
 
 app.add_middleware(SessionAuthMiddleware)
 
+app.include_router(api.router)
 app.include_router(webhooks.router)
 app.include_router(ui.router)
 

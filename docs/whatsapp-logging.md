@@ -2,7 +2,7 @@
 
 Log inbound and outbound WhatsApp messages from parents/students directly onto the student's timeline in the CRM.
 
-**Status:** planned — not yet implemented.
+**Status:** planned — not yet implemented. Decisions resolved, ready to build.
 
 ---
 
@@ -45,11 +45,12 @@ The workflow listens on the Evolution API webhook and runs these steps:
 4. **Branch**
   - **Found (array length > 0)** → continue to step 5
   - **Not found** → stop (or add auto-reply / lead-capture branch later)
-5. **If multiple students** — pick `students[0]` (one parent can have multiple students — log the message on all, or on the first one; decide per use-case)
-6. **Log message** — `POST /api/webhooks/whatsapp` with:
+5. **Direction** — `data.key.fromMe === true` → `outbound`, else `inbound`
+6. **If multiple students** — log the message on **all** of the parent's students (the conversation belongs to the family, not one child)
+7. **Log message** — `POST /api/webhooks/whatsapp` once per student with:
   - `student_id` from lookup
-  - `direction: "inbound"`
-  - `body` from `data.message.conversation` or `data.message.extendedTextMessage.text`
+  - `direction` from step 5
+  - `body` from `data.message.conversation` or `data.message.extendedTextMessage.text`; if neither exists (image, audio, etc.) → `[קובץ מדיה]`
   - `sent_at` from `data.messageTimestamp` (Unix → ISO 8601)
   - `whatsapp_message_id` from `data.key.id`
 
@@ -123,7 +124,7 @@ WhatsApp messages appear in the existing timeline section alongside notes and ta
 - [ ] New workflow: Evolution API trigger → lookup → log
 - [ ] Store `WEBHOOK_SECRET` in n8n credentials
 
-### Decisions still open
-- **Multi-student parents**: if a parent has two students, log the message on both, or only the first?
-- **Outbound logging**: log messages you send from the phone? Requires Evolution API outbound webhook (possible but separate setup).
-- **Media messages**: images/voice notes — log as `[קובץ מדיה]` placeholder for now?
+### Decisions resolved
+- **Multi-student parents**: log on all students — the conversation belongs to the family
+- **Outbound logging**: included — `data.key.fromMe` determines direction; n8n lookup filters to known parents only so personal messages are never logged
+- **Media messages**: log as `[קובץ מדיה]` placeholder when no text body is present

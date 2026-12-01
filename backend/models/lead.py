@@ -65,6 +65,11 @@ class LessonLocation(str, PyEnum):
     online        = "online"         # אונליין
 
 
+class MessageDirection(str, PyEnum):
+    inbound  = "inbound"
+    outbound = "outbound"
+
+
 class NoteKind(str, PyEnum):
     note = "note"
     task = "task"
@@ -162,6 +167,9 @@ class Student(Base):
     recurring_schedules: Mapped[list["RecurringSchedule"]] = relationship(
         "RecurringSchedule", back_populates="student", cascade="all, delete-orphan"
     )
+    whatsapp_messages: Mapped[list["WhatsAppMessage"]] = relationship(
+        "WhatsAppMessage", back_populates="student", cascade="all, delete-orphan"
+    )
 
 
 class Note(Base):
@@ -238,3 +246,25 @@ class Lesson(Base):
 
     student: Mapped["Student"] = relationship("Student", back_populates="lessons")
     schedule: Mapped[Optional["RecurringSchedule"]] = relationship("RecurringSchedule", back_populates="lessons")
+
+
+class WhatsAppMessage(Base):
+    __tablename__ = "whatsapp_messages"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    student_id: Mapped[str] = mapped_column(
+        String, ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    parent_id: Mapped[str] = mapped_column(
+        String, ForeignKey("parents.id", ondelete="CASCADE"), nullable=False
+    )
+    direction: Mapped[MessageDirection] = mapped_column(
+        Enum(MessageDirection, name="message_direction"), nullable=False
+    )
+    body: Mapped[str] = mapped_column(String, nullable=False)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    whatsapp_message_id: Mapped[Optional[str]] = mapped_column(String, unique=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    student: Mapped["Student"] = relationship("Student", back_populates="whatsapp_messages")
+    parent: Mapped["Parent"] = relationship("Parent")

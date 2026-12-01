@@ -349,6 +349,7 @@ async def delete_channel(db: AsyncSession, channel_id: str) -> None:
 
 async def get_student_detail(db: AsyncSession, student_id: str) -> Optional[dict]:
     from backend.services.lesson_service import get_active_schedules_for_student, get_lessons_for_student
+    from backend.services.whatsapp_service import get_messages_for_student
 
     lead = await get_lead(db, student_id)
     if not lead:
@@ -365,8 +366,9 @@ async def get_student_detail(db: AsyncSession, student_id: str) -> Optional[dict
 
     lessons = await get_lessons_for_student(db, student_id)
     schedules = await get_active_schedules_for_student(db, student_id)
+    whatsapp_messages = await get_messages_for_student(db, student_id)
 
-    return {**lead, "notes": open_tasks + rest, "lessons": lessons, "schedules": schedules}
+    return {**lead, "notes": open_tasks + rest, "lessons": lessons, "schedules": schedules, "whatsapp_messages": whatsapp_messages}
 
 
 async def add_note(
