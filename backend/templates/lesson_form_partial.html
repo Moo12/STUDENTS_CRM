@@ -45,13 +45,29 @@
       </div>
     </div>
 
-    {# Rate #}
-    <div>
-      <label class="field-label">מחיר לשיעור (₪)</label>
-      <input type="number" name="lesson_rate" step="1" min="0"
-        value="{{ lesson.lesson_rate | int if lesson and lesson.lesson_rate else '' }}"
-        placeholder="ברירת מחדל לפי תלמיד"
-        class="field" dir="ltr">
+    {# Location + Rate #}
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.625rem;">
+      <div>
+        <label class="field-label">מיקום</label>
+        {% set loc_labels = [("", "לא צוין"), ("student_place", "אצל התלמיד"), ("my_place", "אצלי"), ("online", "אונליין")] %}
+        <select name="location" class="field">
+          {% for val, label in loc_labels %}
+          <option value="{{ val }}"
+            {% if lesson and lesson.location and lesson.location.value == val %}selected
+            {% elif not lesson and default_location == val %}selected
+            {% elif not lesson and not default_location and val == "" %}selected{% endif %}>
+            {{ label }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="field-label">מחיר לשיעור (₪)</label>
+        <input type="number" name="lesson_rate" step="1" min="0"
+          value="{{ lesson.lesson_rate | int if lesson and lesson.lesson_rate else '' }}"
+          placeholder="ברירת מחדל"
+          class="field" dir="ltr">
+      </div>
     </div>
 
     {# Notes #}

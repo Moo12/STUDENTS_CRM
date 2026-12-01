@@ -47,6 +47,12 @@ class LessonStatus(str, PyEnum):
     no_show   = "no_show"
 
 
+class LessonLocation(str, PyEnum):
+    student_place = "student_place"  # אצל התלמיד
+    my_place      = "my_place"       # אצלי
+    online        = "online"         # אונליין
+
+
 class NoteKind(str, PyEnum):
     note = "note"
     task = "task"
@@ -201,6 +207,9 @@ class Lesson(Base):
         Enum(LessonStatus, name="lesson_status"), default=LessonStatus.scheduled, nullable=False
     )
     lesson_rate: Mapped[Optional[float]] = mapped_column(Numeric(10, 2), nullable=True)
+    location: Mapped[Optional[LessonLocation]] = mapped_column(
+        Enum(LessonLocation, name="lesson_location"), nullable=True
+    )
     notes: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     extra: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

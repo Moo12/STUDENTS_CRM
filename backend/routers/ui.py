@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import create_session_cookie, delete_session_cookie
-from backend.models.lead import Channel, Lesson, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, RecurringSchedule, Source, Student, StudentStatus
+from backend.models.lead import Channel, Lesson, LessonLocation, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, RecurringSchedule, Source, Student, StudentStatus
 from backend.services import lesson_service
 from backend.schemas.lead import normalize_phone_e164
 from backend.services import lead_service
@@ -373,13 +373,20 @@ async def note_delete(student_id: str, note_id: str, db: AsyncSession = Depends(
 
 # ── Lessons ────────────────────────────────────────────────────────────────────
 
+_LESSON_TYPE_TO_LOCATION = {
+    "online": "online",
+    "in_person": "student_place",
+    "hybrid": "student_place",
+}
+
 @router.get("/lessons/new", response_class=HTMLResponse)
-async def lesson_new_form(request: Request, student_id: str):
+async def lesson_new_form(request: Request, student_id: str, lesson_type: str = "in_person"):
     return templates.TemplateResponse("lesson_form_partial.html", {
         "request": request,
         "lesson": None,
         "student_id": student_id,
         "action_url": "/lessons",
+        "default_location": _LESSON_TYPE_TO_LOCATION.get(lesson_type, "student_place"),
     })
 
 
@@ -391,6 +398,7 @@ async def lesson_create(
     duration_minutes: int = Form(60),
     status: str = Form("scheduled"),
     lesson_rate: str = Form(""),
+    location: str = Form(""),
     notes: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
@@ -403,6 +411,7 @@ async def lesson_create(
         duration_minutes=duration_minutes,
         status=LessonStatus(status),
         lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
+        location=LessonLocation(location) if location.strip() else None,
         notes=notes,
     )
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
@@ -420,6 +429,7 @@ async def lesson_edit_form(request: Request, lesson_id: str, db: AsyncSession = 
         "lesson": lesson,
         "student_id": lesson.student_id,
         "action_url": f"/lessons/{lesson_id}",
+        "default_location": lesson.location.value if lesson.location else "",
     })
 
 
@@ -432,6 +442,7 @@ async def lesson_update(
     duration_minutes: int = Form(60),
     status: str = Form("scheduled"),
     lesson_rate: str = Form(""),
+    location: str = Form(""),
     notes: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
@@ -444,6 +455,7 @@ async def lesson_update(
         duration_minutes=duration_minutes,
         status=LessonStatus(status),
         lesson_rate=float(lesson_rate.strip()) if lesson_rate.strip() else None,
+        location=LessonLocation(location) if location.strip() else None,
         notes=notes,
     )
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)

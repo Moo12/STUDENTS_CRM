@@ -4,7 +4,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.lead import Lesson, LessonStatus, RecurringSchedule
+from backend.models.lead import Lesson, LessonLocation, LessonStatus, RecurringSchedule
 
 SCHEDULE_HORIZON_WEEKS = 8
 
@@ -174,6 +174,7 @@ async def create_lesson(
     duration_minutes: int = 60,
     status: LessonStatus = LessonStatus.scheduled,
     lesson_rate: Optional[float] = None,
+    location: Optional[LessonLocation] = None,
     notes: Optional[str] = None,
 ) -> Lesson:
     async with db.begin():
@@ -183,6 +184,7 @@ async def create_lesson(
             duration_minutes=duration_minutes,
             status=status,
             lesson_rate=lesson_rate if lesson_rate else None,
+            location=location,
             notes=notes.strip() if notes else None,
         )
         db.add(lesson)
@@ -197,6 +199,7 @@ async def update_lesson(
     duration_minutes: int = 60,
     status: LessonStatus = LessonStatus.scheduled,
     lesson_rate: Optional[float] = None,
+    location: Optional[LessonLocation] = None,
     notes: Optional[str] = None,
 ) -> Lesson:
     async with db.begin():
@@ -208,6 +211,7 @@ async def update_lesson(
         lesson.duration_minutes = duration_minutes
         lesson.status = status
         lesson.lesson_rate = lesson_rate if lesson_rate else None
+        lesson.location = location
         lesson.notes = notes.strip() if notes else None
     return lesson
 
