@@ -11,6 +11,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY alembic.ini .
 COPY alembic/ alembic/
 COPY backend/ backend/
+COPY config/ config/
 COPY scripts/ scripts/
 
 RUN mkdir -p /app/data /app/data/backups && chmod +x /app/scripts/start.sh /app/scripts/backup_db.sh
