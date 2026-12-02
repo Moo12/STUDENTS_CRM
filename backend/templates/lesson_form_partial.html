@@ -123,6 +123,16 @@
       <textarea name="notes" rows="2" class="field" style="resize:none;">{{ lesson.notes or '' if lesson else '' }}</textarea>
     </div>
 
+    {# WhatsApp toggle #}
+    <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; padding:0.25rem 0;">
+      <input type="checkbox" name="notify_whatsapp" value="1"
+             {% if lesson %}{% if lesson.notify_whatsapp %}checked{% endif %}{% else %}checked{% endif %}
+             style="width:1rem; height:1rem; accent-color:var(--accent); cursor:pointer; flex-shrink:0;">
+      <span class="field-label" style="margin:0;">
+        {% if lesson %}תזכורת WhatsApp להורה לפני השיעור{% else %}שלח אישור WhatsApp להורה{% endif %}
+      </span>
+    </label>
+
     <div style="display:flex; gap:0.5rem; padding-top:0.25rem;">
       <button type="submit" class="btn btn-primary">
         {{ "שמור שינויים" if lesson else "הוסף שיעור" }}

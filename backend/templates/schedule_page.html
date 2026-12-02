@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block content %}
+<div dir="rtl" x-data="{ view: 'list' }">
+
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem;">
+    <h1 style="font-size:1.3rem; font-weight:700; margin:0;">לוח שיעורים</h1>
+    <div style="display:flex; gap:0.375rem;">
+      <button @click="view='list'"
+              class="btn"
+              :style="view==='list' ? 'background:var(--accent);color:white;border-color:var(--accent);' : 'background:var(--surface-2);color:var(--text);border:1px solid var(--border);'"
+              style="padding:0.4rem 0.9rem; font-size:0.8125rem; border-radius:8px; cursor:pointer;">
+        רשימה
+      </button>
+      <button @click="view='grid'"
+              class="btn"
+              :style="view==='grid' ? 'background:var(--accent);color:white;border-color:var(--accent);' : 'background:var(--surface-2);color:var(--text);border:1px solid var(--border);'"
+              style="padding:0.4rem 0.9rem; font-size:0.8125rem; border-radius:8px; cursor:pointer;">
+        לוח שנה
+      </button>
+    </div>
+  </div>
+
+  {# ── List view ── #}
+  <div x-show="view==='list'" x-transition>
+    {% if not grouped_lessons %}
+    <p style="color:var(--text-muted); text-align:center; padding:3rem 0;">אין שיעורים מתוכננים</p>
+    {% endif %}
+    {% for date, lessons, date_label in grouped_lessons %}
+    <div style="margin-bottom:1.75rem;">
+      <div style="font-size:0.8125rem; font-weight:600; color:var(--text-muted); letter-spacing:0.03em;
+                  padding-bottom:0.5rem; border-bottom:1px solid var(--border); margin-bottom:0.75rem;">
+        {{ date_label }}
+      </div>
+      {% for row in lessons %}
+      <a href="/leads/{{ row.student.id }}"
+         style="display:flex; align-items:center; justify-content:space-between; gap:1rem;
+                padding:0.75rem 0.875rem; border-radius:10px; background:var(--surface-2);
+                border:1px solid var(--border); margin-bottom:0.5rem; text-decoration:none; color:inherit;">
+        <div style="display:flex; align-items:center; gap:0.75rem;">
+          <span style="font-size:0.875rem; font-weight:700; color:var(--accent); min-width:3rem; text-align:center;">
+            {{ row.lesson.scheduled_at.strftime('%H:%M') }}
+          </span>
+          <div>
+            <div style="font-size:0.9375rem; font-weight:600;">{{ row.student.name }}</div>
+            <div style="font-size:0.8125rem; color:var(--text-muted);">
+              {% if row.student.subject %}{{ row.student.subject }}{% endif %}
+              {% if row.student.grade %} · כיתה {{ row.student.grade }}{% endif %}
+            </div>
+          </div>
+        </div>
+        <div style="font-size:0.875rem; color:var(--text-muted); text-align:left;">
+          {% if row.lesson.lesson_rate %}₪{{ row.lesson.lesson_rate | int }}{% endif %}
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+
+  {# ── Grid view ── #}
+  <div x-show="view==='grid'" x-transition style="overflow-x:auto; -webkit-overflow-scrolling:touch;">
+    <div style="display:grid; grid-template-columns:repeat(7, minmax(88px, 1fr)); gap:0.375rem; min-width:616px;">
+      {% for day in week_days %}
+      <div style="border:1px solid {% if day.is_today %}var(--accent){% else %}var(--border){% endif %};
+                  border-radius:10px; overflow:hidden;">
+        <div style="text-align:center; padding:0.5rem 0.25rem;
+                    background:{% if day.is_today %}var(--accent){% else %}var(--surface-2){% endif %};
+                    color:{% if day.is_today %}white{% else %}var(--text-muted){% endif %};">
+          <div style="font-size:0.75rem; font-weight:600;">{{ day.weekday_name }}</div>
+          <div style="font-size:0.6875rem;">{{ day.date_str }}</div>
+        </div>
+        <div style="padding:0.375rem; display:flex; flex-direction:column; gap:0.25rem; min-height:4.5rem;">
+          {% for row in day.lessons %}
+          <a href="/leads/{{ row.student.id }}"
+             style="display:block; padding:0.3rem 0.4rem; border-radius:6px;
+                    background:var(--accent); color:white; text-decoration:none;
+                    font-size:0.6875rem; line-height:1.35;">
+            <div style="font-weight:700;">{{ row.lesson.scheduled_at.strftime('%H:%M') }}</div>
+            <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ row.student.name }}</div>
+          </a>
+          {% endfor %}
+          {% if not day.lessons %}
+          <span style="font-size:0.6875rem; color:var(--text-muted); text-align:center; display:block; padding-top:0.5rem;">—</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}

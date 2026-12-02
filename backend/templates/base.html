@@ -259,6 +259,8 @@
           </svg>
           שיעורים
         </a>
+        <a href="/schedule" class="nav-link {% if request.url.path == '/schedule' %}nav-link-active{% endif %}">לוח שיעורים</a>
+        <a href="/billing" class="nav-link {% if request.url.path == '/billing' %}nav-link-active{% endif %}">חיובים</a>
         <a href="/admin/sources" class="nav-link {% if request.url.path == '/admin/sources' %}nav-link-active{% endif %}">מקורות</a>
         <a href="/admin/channels" class="nav-link {% if request.url.path == '/admin/channels' %}nav-link-active{% endif %}">ערוצים</a>
       </div>

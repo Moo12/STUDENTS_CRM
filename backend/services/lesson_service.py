@@ -4,7 +4,7 @@ from typing import Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.lead import CancelCharge, CancelInitiator, Lesson, LessonLocation, LessonStatus, RecurringSchedule
+from backend.models.lead import CancelCharge, CancelInitiator, Lesson, LessonLocation, LessonStatus, Parent, RecurringSchedule, Student
 
 SCHEDULE_HORIZON_WEEKS = 8
 
@@ -179,6 +179,7 @@ async def create_lesson(
     cancel_initiator: Optional[CancelInitiator] = None,
     cancel_charge: Optional[CancelCharge] = None,
     cancel_reason: Optional[str] = None,
+    notify_whatsapp: bool = True,
 ) -> Lesson:
     is_canceled = status == LessonStatus.canceled
     async with db.begin():
@@ -193,6 +194,7 @@ async def create_lesson(
             cancel_initiator=cancel_initiator if is_canceled else None,
             cancel_charge=cancel_charge if is_canceled else None,
             cancel_reason=cancel_reason.strip() if (is_canceled and cancel_reason) else None,
+            notify_whatsapp=notify_whatsapp,
         )
         db.add(lesson)
         await db.flush()
@@ -211,6 +213,7 @@ async def update_lesson(
     cancel_initiator: Optional[CancelInitiator] = None,
     cancel_charge: Optional[CancelCharge] = None,
     cancel_reason: Optional[str] = None,
+    notify_whatsapp: bool = True,
 ) -> Lesson:
     is_canceled = status == LessonStatus.canceled
     async with db.begin():
@@ -227,6 +230,7 @@ async def update_lesson(
         lesson.cancel_initiator = cancel_initiator if is_canceled else None
         lesson.cancel_charge = cancel_charge if is_canceled else None
         lesson.cancel_reason = cancel_reason.strip() if (is_canceled and cancel_reason) else None
+        lesson.notify_whatsapp = notify_whatsapp
     return lesson
 
 
@@ -239,6 +243,66 @@ async def delete_lesson(db: AsyncSession, lesson_id: str) -> str:
         student_id = lesson.student_id
         await db.delete(lesson)
     return student_id
+
+
+async def get_upcoming_lessons_window(db: AsyncSession, hours: int = 24) -> list[dict]:
+    """Return scheduled+notify_whatsapp lessons within the next N hours, with student+parent."""
+    now = datetime.utcnow()
+    window_end = now + timedelta(hours=hours)
+    result = await db.execute(
+        select(Lesson, Student, Parent)
+        .join(Student, Lesson.student_id == Student.id)
+        .join(Parent, Student.parent_id == Parent.id)
+        .where(Lesson.scheduled_at >= now)
+        .where(Lesson.scheduled_at <= window_end)
+        .where(Lesson.status == LessonStatus.scheduled)
+        .where(Lesson.notify_whatsapp == True)  # noqa: E712
+        .order_by(Lesson.scheduled_at)
+    )
+    return [{"lesson": l, "student": s, "parent": p} for l, s, p in result.all()]
+
+
+async def get_all_upcoming_lessons(db: AsyncSession, days: int = 28) -> list[dict]:
+    """Return all upcoming scheduled lessons in the next N days, with student+parent."""
+    now = datetime.utcnow()
+    horizon = now + timedelta(days=days)
+    result = await db.execute(
+        select(Lesson, Student, Parent)
+        .join(Student, Lesson.student_id == Student.id)
+        .join(Parent, Student.parent_id == Parent.id)
+        .where(Lesson.scheduled_at >= now)
+        .where(Lesson.scheduled_at <= horizon)
+        .where(Lesson.status == LessonStatus.scheduled)
+        .order_by(Lesson.scheduled_at)
+    )
+    return [{"lesson": l, "student": s, "parent": p} for l, s, p in result.all()]
+
+
+async def get_billing_for_month(db: AsyncSession, year: int, month: int) -> list[dict]:
+    """Return completed lessons grouped by student for the given month."""
+    import calendar as _cal
+    start = datetime(year, month, 1)
+    _, last_day = _cal.monthrange(year, month)
+    end = datetime(year, month, last_day, 23, 59, 59)
+    result = await db.execute(
+        select(Lesson, Student, Parent)
+        .join(Student, Lesson.student_id == Student.id)
+        .join(Parent, Student.parent_id == Parent.id)
+        .where(Lesson.scheduled_at >= start)
+        .where(Lesson.scheduled_at <= end)
+        .where(Lesson.status == LessonStatus.completed)
+        .order_by(Student.name, Lesson.scheduled_at)
+    )
+    rows = result.all()
+
+    students: dict[str, dict] = {}
+    for lesson, student, parent in rows:
+        sid = student.id
+        if sid not in students:
+            students[sid] = {"student": student, "parent": parent, "lessons": [], "total": 0.0}
+        students[sid]["lessons"].append(lesson)
+        students[sid]["total"] += float(lesson.lesson_rate or 0)
+    return list(students.values())
 
 
 async def get_lessons_for_student(db: AsyncSession, student_id: str) -> list[Lesson]:

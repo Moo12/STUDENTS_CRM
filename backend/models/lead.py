@@ -4,6 +4,7 @@ from enum import Enum as PyEnum
 from typing import Optional
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
     Enum,
     ForeignKey,
@@ -238,6 +239,7 @@ class Lesson(Base):
         Enum(CancelCharge, name="cancel_charge"), nullable=True
     )
     cancel_reason: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    notify_whatsapp: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, server_default="1")
     extra: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

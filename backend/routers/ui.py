@@ -403,10 +403,31 @@ async def lesson_create(
     cancel_initiator: str = Form(""),
     cancel_charge: str = Form(""),
     cancel_reason: str = Form(""),
+    notify_whatsapp: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
     from datetime import datetime
+    from sqlalchemy import select as sa_select
+    from backend.models.lead import Parent as ParentModel, Student as StudentModel
+    from backend.utils.whatsapp_notifier import send_lesson_confirmation
+
     scheduled_at = datetime.fromisoformat(f"{scheduled_date}T{scheduled_time}")
+    should_notify = notify_whatsapp == "1"
+
+    # Pre-fetch parent info before opening the lesson transaction
+    parent_phone = parent_name = student_name_val = None
+    if should_notify:
+        async with db.begin():
+            row = (await db.execute(
+                sa_select(StudentModel, ParentModel)
+                .join(ParentModel, StudentModel.parent_id == ParentModel.id)
+                .where(StudentModel.id == student_id)
+            )).first()
+            if row:
+                parent_phone = row[1].phone_e164
+                parent_name = row[1].name
+                student_name_val = row[0].name
+
     await lesson_service.create_lesson(
         db,
         student_id=student_id,
@@ -419,7 +440,18 @@ async def lesson_create(
         cancel_initiator=CancelInitiator(cancel_initiator) if cancel_initiator.strip() else None,
         cancel_charge=CancelCharge(cancel_charge) if cancel_charge.strip() else None,
         cancel_reason=cancel_reason,
+        notify_whatsapp=should_notify,
     )
+
+    if should_notify and parent_phone:
+        await send_lesson_confirmation(
+            parent_phone=parent_phone,
+            parent_name=parent_name,
+            student_name=student_name_val,
+            scheduled_at=scheduled_at,
+            location=location.strip() or None,
+        )
+
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
 
 
@@ -453,6 +485,7 @@ async def lesson_update(
     cancel_initiator: str = Form(""),
     cancel_charge: str = Form(""),
     cancel_reason: str = Form(""),
+    notify_whatsapp: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
     from datetime import datetime
@@ -469,6 +502,7 @@ async def lesson_update(
         cancel_initiator=CancelInitiator(cancel_initiator) if cancel_initiator.strip() else None,
         cancel_charge=CancelCharge(cancel_charge) if cancel_charge.strip() else None,
         cancel_reason=cancel_reason,
+        notify_whatsapp=notify_whatsapp == "1",
     )
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
 
@@ -477,6 +511,89 @@ async def lesson_update(
 async def lesson_delete(lesson_id: str, db: AsyncSession = Depends(get_db)):
     student_id = await lesson_service.delete_lesson(db, lesson_id)
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+
+
+# ── Schedule page ──────────────────────────────────────────────────────────────
+
+_WEEKDAY_LABELS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
+_MONTH_NAMES_HE = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני",
+                   "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"]
+
+
+def _israeli_weekday(d) -> int:
+    """Convert Python weekday (Mon=0) to Israeli (Sun=0)."""
+    return (d.weekday() + 1) % 7
+
+
+@router.get("/schedule", response_class=HTMLResponse)
+async def schedule_page(request: Request, db: AsyncSession = Depends(get_db)):
+    from datetime import datetime, timedelta
+    from collections import defaultdict
+
+    rows = await lesson_service.get_all_upcoming_lessons(db)
+
+    grouped: dict = defaultdict(list)
+    for row in rows:
+        grouped[row["lesson"].scheduled_at.date()].append(row)
+
+    grouped_lessons = [
+        (d, grouped[d], f"יום {_WEEKDAY_LABELS[_israeli_weekday(d)]}, {d.strftime('%d/%m/%Y')}")
+        for d in sorted(grouped.keys())
+    ]
+
+    today = datetime.utcnow().date()
+    # Week starts on Sunday (Israeli)
+    days_since_sunday = _israeli_weekday(today)
+    week_start = today - timedelta(days=days_since_sunday)
+    week_days = [
+        {
+            "date": week_start + timedelta(days=i),
+            "date_str": (week_start + timedelta(days=i)).strftime("%d/%m"),
+            "weekday_name": _WEEKDAY_LABELS[i],
+            "lessons": grouped.get(week_start + timedelta(days=i), []),
+            "is_today": (week_start + timedelta(days=i)) == today,
+        }
+        for i in range(7)
+    ]
+
+    return templates.TemplateResponse("schedule_page.html", {
+        "request": request,
+        "grouped_lessons": grouped_lessons,
+        "week_days": week_days,
+    })
+
+
+# ── Billing page ───────────────────────────────────────────────────────────────
+
+@router.get("/billing", response_class=HTMLResponse)
+async def billing_page(request: Request, month: str = "", db: AsyncSession = Depends(get_db)):
+    from datetime import datetime
+
+    try:
+        year, m = (int(x) for x in month.split("-")) if month else (None, None)
+        if not year:
+            raise ValueError
+    except ValueError:
+        now = datetime.utcnow()
+        year, m = now.year, now.month
+
+    billing_rows = await lesson_service.get_billing_for_month(db, year, m)
+    grand_total = sum(r["total"] for r in billing_rows)
+
+    prev_year, prev_m = (year - 1, 12) if m == 1 else (year, m - 1)
+    next_year, next_m = (year + 1, 1) if m == 12 else (year, m + 1)
+
+    return templates.TemplateResponse("billing_page.html", {
+        "request": request,
+        "billing_rows": billing_rows,
+        "grand_total": grand_total,
+        "year": year,
+        "month": m,
+        "month_name": _MONTH_NAMES_HE[m - 1],
+        "prev_month": f"{prev_year}-{prev_m:02d}",
+        "next_month": f"{next_year}-{next_m:02d}",
+        "current_month": f"{year}-{m:02d}",
+    })
 
 
 # ── Recurring Schedules ────────────────────────────────────────────────────────

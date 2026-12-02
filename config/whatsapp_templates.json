@@ -1,0 +1,4 @@
+{
+  "lesson_confirmation": "שלום {parent_name},\nשיעור חדש נוסף ליומן עבור {student_name}.\nתאריך: {date}\nשעה: {time}\nמיקום: {location}",
+  "lesson_reminder": "שלום {parent_name}, תזכורת לשיעור של {student_name} מחר ב-{time}.\nמיקום: {location}"
+}
