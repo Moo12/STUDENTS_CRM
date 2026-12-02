@@ -542,24 +542,29 @@ async def schedule_page(request: Request, db: AsyncSession = Depends(get_db)):
     ]
 
     today = datetime.utcnow().date()
-    # Week starts on Sunday (Israeli)
+    # Week starts on Sunday (Israeli); show 3 weeks from the start of the current week
     days_since_sunday = _israeli_weekday(today)
     week_start = today - timedelta(days=days_since_sunday)
-    week_days = [
-        {
-            "date": week_start + timedelta(days=i),
-            "date_str": (week_start + timedelta(days=i)).strftime("%d/%m"),
-            "weekday_name": _WEEKDAY_LABELS[i],
-            "lessons": grouped.get(week_start + timedelta(days=i), []),
-            "is_today": (week_start + timedelta(days=i)) == today,
-        }
-        for i in range(7)
-    ]
+
+    grid_weeks = []
+    for week_offset in range(3):
+        week = []
+        for day_offset in range(7):
+            d = week_start + timedelta(weeks=week_offset, days=day_offset)
+            week.append({
+                "date": d,
+                "date_str": d.strftime("%d/%m"),
+                "weekday_name": _WEEKDAY_LABELS[day_offset],
+                "lessons": grouped.get(d, []),
+                "is_today": d == today,
+                "is_past": d < today,
+            })
+        grid_weeks.append(week)
 
     return templates.TemplateResponse("schedule_page.html", {
         "request": request,
         "grouped_lessons": grouped_lessons,
-        "week_days": week_days,
+        "grid_weeks": grid_weeks,
     })
 
 
