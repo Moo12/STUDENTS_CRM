@@ -515,9 +515,15 @@ async def lesson_delete(lesson_id: str, db: AsyncSession = Depends(get_db)):
 
 # ── Schedule page ──────────────────────────────────────────────────────────────
 
+import hashlib
+
 _WEEKDAY_LABELS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
 _MONTH_NAMES_HE = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני",
                    "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"]
+_STUDENT_COLORS = [
+    "#2563eb", "#7c3aed", "#db2777", "#059669", "#d97706",
+    "#0891b2", "#dc2626", "#0f766e", "#4f46e5", "#c2410c",
+]
 
 
 def _israeli_weekday(d) -> int:
@@ -525,46 +531,92 @@ def _israeli_weekday(d) -> int:
     return (d.weekday() + 1) % 7
 
 
+def _student_color(student_id: str) -> str:
+    h = int(hashlib.md5(student_id.encode()).hexdigest()[:8], 16)
+    return _STUDENT_COLORS[h % len(_STUDENT_COLORS)]
+
+
 @router.get("/schedule", response_class=HTMLResponse)
-async def schedule_page(request: Request, db: AsyncSession = Depends(get_db)):
-    from datetime import datetime, timedelta
+async def schedule_page(request: Request, month: str = "", db: AsyncSession = Depends(get_db)):
+    import calendar as _cal
+    from datetime import datetime, timedelta, date as _date
     from collections import defaultdict
 
-    rows = await lesson_service.get_all_upcoming_lessons(db)
+    today = datetime.utcnow().date()
+
+    # Parse or default to current month
+    try:
+        year, m = (int(x) for x in month.split("-")) if month else (None, None)
+        if not year:
+            raise ValueError
+    except ValueError:
+        year, m = today.year, today.month
+
+    # Clamp to max 3 months ahead
+    max_total = today.month + 3
+    max_y = today.year + (max_total - 1) // 12
+    max_m = (max_total - 1) % 12 + 1
+    if (year > max_y) or (year == max_y and m > max_m):
+        year, m = max_y, max_m
+
+    current_month = f"{year}-{m:02d}"
+    prev_year, prev_m = (year - 1, 12) if m == 1 else (year, m - 1)
+    next_year, next_m = (year + 1, 1) if m == 12 else (year, m + 1)
+    at_max = (year == max_y and m >= max_m)
+
+    # Compute grid bounds: Sunday before month start → Saturday after month end
+    first_day = _date(year, m, 1)
+    _, last_day_num = _cal.monthrange(year, m)
+    last_day = _date(year, m, last_day_num)
+    grid_start = first_day - timedelta(days=_israeli_weekday(first_day))
+    grid_end = last_day + timedelta(days=(6 - _israeli_weekday(last_day)) % 7)
+
+    rows = await lesson_service.get_lessons_in_date_range(db, grid_start, grid_end)
 
     grouped: dict = defaultdict(list)
     for row in rows:
         grouped[row["lesson"].scheduled_at.date()].append(row)
+
+    student_colors: dict[str, str] = {}
+    for row in rows:
+        sid = row["student"].id
+        if sid not in student_colors:
+            student_colors[sid] = _student_color(sid)
 
     grouped_lessons = [
         (d, grouped[d], f"יום {_WEEKDAY_LABELS[_israeli_weekday(d)]}, {d.strftime('%d/%m/%Y')}")
         for d in sorted(grouped.keys())
     ]
 
-    today = datetime.utcnow().date()
-    # Week starts on Sunday (Israeli); show 3 weeks from the start of the current week
-    days_since_sunday = _israeli_weekday(today)
-    week_start = today - timedelta(days=days_since_sunday)
-
     grid_weeks = []
-    for week_offset in range(3):
+    ptr = grid_start
+    while ptr <= grid_end:
         week = []
-        for day_offset in range(7):
-            d = week_start + timedelta(weeks=week_offset, days=day_offset)
+        for i in range(7):
+            d = ptr + timedelta(days=i)
             week.append({
                 "date": d,
                 "date_str": d.strftime("%d/%m"),
-                "weekday_name": _WEEKDAY_LABELS[day_offset],
+                "weekday_name": _WEEKDAY_LABELS[i],
                 "lessons": grouped.get(d, []),
                 "is_today": d == today,
                 "is_past": d < today,
+                "in_month": d.month == m,
             })
         grid_weeks.append(week)
+        ptr += timedelta(weeks=1)
 
     return templates.TemplateResponse("schedule_page.html", {
         "request": request,
         "grouped_lessons": grouped_lessons,
         "grid_weeks": grid_weeks,
+        "student_colors": student_colors,
+        "month_name": _MONTH_NAMES_HE[m - 1],
+        "year": year,
+        "current_month": current_month,
+        "prev_month": f"{prev_year}-{prev_m:02d}",
+        "next_month": f"{next_year}-{next_m:02d}",
+        "at_max": at_max,
     })
 
 

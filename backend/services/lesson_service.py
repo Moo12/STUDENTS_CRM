@@ -245,6 +245,24 @@ async def delete_lesson(db: AsyncSession, lesson_id: str) -> str:
     return student_id
 
 
+async def get_lessons_in_date_range(
+    db: AsyncSession, start_date: "date", end_date: "date"
+) -> list[dict]:
+    """Return all scheduled lessons within [start_date, end_date] inclusive, with student+parent."""
+    start_dt = datetime(start_date.year, start_date.month, start_date.day)
+    end_dt = datetime(end_date.year, end_date.month, end_date.day, 23, 59, 59)
+    result = await db.execute(
+        select(Lesson, Student, Parent)
+        .join(Student, Lesson.student_id == Student.id)
+        .join(Parent, Student.parent_id == Parent.id)
+        .where(Lesson.scheduled_at >= start_dt)
+        .where(Lesson.scheduled_at <= end_dt)
+        .where(Lesson.status == LessonStatus.scheduled)
+        .order_by(Lesson.scheduled_at)
+    )
+    return [{"lesson": l, "student": s, "parent": p} for l, s, p in result.all()]
+
+
 async def get_upcoming_lessons_window(db: AsyncSession, hours: int = 24) -> list[dict]:
     """Return scheduled+notify_whatsapp lessons within the next N hours, with student+parent."""
     now = datetime.utcnow()

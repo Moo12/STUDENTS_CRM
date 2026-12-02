@@ -2,30 +2,48 @@
 {% block content %}
 <div dir="rtl" x-data="{ view: 'list' }">
 
-  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem;">
-    <h1 style="font-size:1.3rem; font-weight:700; margin:0;">לוח שיעורים</h1>
+  {# ── Header: title + month nav + view tabs ── #}
+  <div style="display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1.5rem; flex-wrap:wrap;">
+    <h1 style="font-size:1.3rem; font-weight:700; margin:0; white-space:nowrap;">לוח שיעורים</h1>
+
+    {# Month navigation — centered #}
+    <div style="display:flex; align-items:center; gap:0.5rem;">
+      <a href="/schedule?month={{ next_month }}"
+         title="חודש הבא"
+         style="display:inline-flex; align-items:center; justify-content:center;
+                width:2rem; height:2rem; border-radius:8px; border:1px solid var(--border);
+                background:var(--surface-2); text-decoration:none; color:var(--text);
+                font-size:1.1rem; line-height:1; {% if at_max %}opacity:0.35; pointer-events:none;{% endif %}">‹</a>
+      <span style="font-size:0.9375rem; font-weight:600; min-width:7rem; text-align:center;">
+        {{ month_name }} {{ year }}
+      </span>
+      <a href="/schedule?month={{ prev_month }}"
+         title="חודש קודם"
+         style="display:inline-flex; align-items:center; justify-content:center;
+                width:2rem; height:2rem; border-radius:8px; border:1px solid var(--border);
+                background:var(--surface-2); text-decoration:none; color:var(--text);
+                font-size:1.1rem; line-height:1;">›</a>
+    </div>
+
+    {# View tabs #}
     <div style="display:flex; gap:0.375rem;">
       <button @click="view='list'"
               :class="view==='list' ? 'btn btn-primary' : 'btn btn-secondary'"
-              style="white-space:nowrap; min-width:4.5rem;">
-        רשימה
-      </button>
+              style="white-space:nowrap; min-width:4.5rem;">רשימה</button>
       <button @click="view='grid'"
               :class="view==='grid' ? 'btn btn-primary' : 'btn btn-secondary'"
-              style="white-space:nowrap; min-width:5rem;">
-        לוח שנה
-      </button>
+              style="white-space:nowrap; min-width:5rem;">לוח שנה</button>
     </div>
   </div>
 
   {# ── List view ── #}
   <div x-show="view==='list'" x-transition>
     {% if not grouped_lessons %}
-    <p style="color:var(--text-muted); text-align:center; padding:3rem 0;">אין שיעורים מתוכננים</p>
+    <p style="color:var(--text-muted); text-align:center; padding:3rem 0;">אין שיעורים מתוכננים בחודש זה</p>
     {% endif %}
     {% for date, lessons, date_label in grouped_lessons %}
     <div style="margin-bottom:1.75rem;">
-      <div style="font-size:0.8125rem; font-weight:600; color:var(--text-muted); letter-spacing:0.03em;
+      <div style="font-size:0.8125rem; font-weight:600; color:var(--text-muted);
                   padding-bottom:0.5rem; border-bottom:1px solid var(--border); margin-bottom:0.75rem;">
         {{ date_label }}
       </div>
@@ -33,9 +51,11 @@
       <a href="/leads/{{ row.student.id }}"
          style="display:flex; align-items:center; justify-content:space-between; gap:1rem;
                 padding:0.75rem 0.875rem; border-radius:10px; background:var(--surface-2);
-                border:1px solid var(--border); margin-bottom:0.5rem; text-decoration:none; color:inherit;">
+                border:1px solid var(--border); border-right:4px solid {{ student_colors[row.student.id] }};
+                margin-bottom:0.5rem; text-decoration:none; color:inherit;">
         <div style="display:flex; align-items:center; gap:0.75rem;">
-          <span style="font-size:0.875rem; font-weight:700; color:var(--accent); min-width:3rem; text-align:center;">
+          <span style="font-size:0.875rem; font-weight:700; color:{{ student_colors[row.student.id] }};
+                       min-width:3rem; text-align:center;">
             {{ row.lesson.scheduled_at.strftime('%H:%M') }}
           </span>
           <div>
@@ -55,29 +75,31 @@
     {% endfor %}
   </div>
 
-  {# ── Grid view — 3 weeks ── #}
+  {# ── Grid view ── #}
   <div x-show="view==='grid'" x-transition>
     {% for week in grid_weeks %}
-    <div style="overflow-x:auto; -webkit-overflow-scrolling:touch; margin-bottom:0.75rem;">
+    <div style="overflow-x:auto; -webkit-overflow-scrolling:touch; margin-bottom:0.4rem;">
       <div style="display:grid; grid-template-columns:repeat(7, minmax(90px, 1fr)); gap:0.4rem; min-width:630px;">
         {% for day in week %}
         <div style="border-radius:10px; overflow:hidden;
-                    border:{% if day.is_today %}2px solid var(--accent){% elif day.is_past %}1px solid rgba(0,0,0,0.12){% else %}1px solid rgba(0,0,0,0.18){% endif %};
-                    background:{% if day.is_past %}rgba(0,0,0,0.04){% else %}rgba(255,255,255,0.55){% endif %};">
+                    border:{% if day.is_today %}2px solid var(--accent){% elif not day.in_month %}1px solid rgba(0,0,0,0.08){% elif day.is_past %}1px solid rgba(0,0,0,0.12){% else %}1px solid rgba(0,0,0,0.18){% endif %};
+                    background:{% if not day.in_month %}rgba(0,0,0,0.02){% elif day.is_past %}rgba(0,0,0,0.04){% else %}rgba(255,255,255,0.55){% endif %};">
           {# Day header #}
           <div style="text-align:center; padding:0.5rem 0.25rem;
-                      background:{% if day.is_today %}var(--accent){% elif day.is_past %}rgba(0,0,0,0.06){% else %}rgba(0,0,0,0.07){% endif %};
-                      color:{% if day.is_today %}white{% elif day.is_past %}var(--text-muted){% else %}var(--text){% endif %};">
-            <div style="font-size:0.75rem; font-weight:700;">{{ day.weekday_name }}</div>
-            <div style="font-size:0.6875rem; opacity:{% if day.is_today %}1{% else %}0.75{% endif %};">{{ day.date_str }}</div>
+                      background:{% if day.is_today %}var(--accent){% elif not day.in_month %}rgba(0,0,0,0.04){% elif day.is_past %}rgba(0,0,0,0.06){% else %}rgba(0,0,0,0.07){% endif %};
+                      color:{% if day.is_today %}white{% elif not day.in_month %}var(--text-muted){% else %}var(--text){% endif %};">
+            <div style="font-size:0.75rem; font-weight:700; opacity:{% if not day.in_month %}0.5{% else %}1{% endif %};">{{ day.weekday_name }}</div>
+            <div style="font-size:0.6875rem; opacity:{% if day.is_today %}1{% elif not day.in_month %}0.4{% else %}0.75{% endif %};">{{ day.date_str }}</div>
           </div>
           {# Lessons #}
           <div style="padding:0.375rem; display:flex; flex-direction:column; gap:0.25rem; min-height:4rem;">
             {% for row in day.lessons %}
             <a href="/leads/{{ row.student.id }}"
                style="display:block; padding:0.3rem 0.45rem; border-radius:6px;
-                      background:var(--accent); color:white; text-decoration:none;
-                      font-size:0.6875rem; line-height:1.4; opacity:{% if day.is_past %}0.55{% else %}1{% endif %};">
+                      background:{{ student_colors[row.student.id] }}; color:white; text-decoration:none;
+                      font-size:0.6875rem; line-height:1.4;
+                      opacity:{% if day.is_past %}0.6{% else %}1{% endif %};"
+               title="{{ row.student.name }}">
               <div style="font-weight:700;">{{ row.lesson.scheduled_at.strftime('%H:%M') }}</div>
               <div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ row.student.name }}</div>
             </a>
