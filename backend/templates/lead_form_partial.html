@@ -90,7 +90,7 @@
         </div>
         <div>
           <label class="field-label">סטטוס</label>
-          {% set status_labels = {"new": "חדש", "contacted": "פנינו", "active": "פעיל", "inactive": "לא פעיל", "rejected": "נדחה"} %}
+          {% set status_labels = {"new": "חדש", "contacted": "עשינו פנייה", "active": "פעיל", "inactive": "לא פעיל", "rejected": "נדחה"} %}
           <select name="status" class="field">
             {% for s, label in status_labels.items() %}
             <option value="{{ s }}" {% if student and student.status.value == s %}selected{% elif not student and s == "new" %}selected{% endif %}>{{ label }}</option>
