@@ -138,6 +138,7 @@ class Student(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     grade: Mapped[str] = mapped_column(String, nullable=False)
     subject: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    phone_e164: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     address: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     notes: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     status: Mapped[StudentStatus] = mapped_column(

@@ -31,6 +31,7 @@ class StudentIn(BaseModel):
     name: str
     grade: str
     subject: Optional[str] = None
+    phone_e164: Optional[str] = None
     address: Optional[str] = None
     notes: Optional[str] = None
     lesson_rate: Optional[Decimal] = None

@@ -55,6 +55,8 @@ async def _upsert_student(
         student.grade = payload.grade
         student.subject = payload.subject
         student.address = payload.address
+        if payload.phone_e164:
+            student.phone_e164 = payload.phone_e164
         if payload.notes:
             student.notes = payload.notes
         if payload.lesson_rate is not None:
@@ -69,6 +71,7 @@ async def _upsert_student(
         name=payload.name,
         grade=payload.grade,
         subject=payload.subject,
+        phone_e164=payload.phone_e164,
         address=payload.address,
         notes=payload.notes,
         lesson_rate=payload.lesson_rate,
@@ -116,6 +119,7 @@ async def create_lead_manual(
     student_name: str,
     grade: str,
     subject: Optional[str],
+    student_phone_e164: Optional[str],
     address: Optional[str],
     notes: Optional[str],
     lesson_rate: Optional[float],
@@ -147,6 +151,7 @@ async def create_lead_manual(
             name=student_name,
             grade=grade,
             subject=subject,
+            phone_e164=student_phone_e164,
             address=address,
             notes=notes,
             lesson_rate=lesson_rate,
@@ -185,6 +190,7 @@ async def update_lead(
     student_name: str,
     grade: str,
     subject: Optional[str],
+    student_phone_e164: Optional[str],
     address: Optional[str],
     notes: Optional[str],
     lesson_rate: Optional[float],
@@ -227,6 +233,7 @@ async def update_lead(
         student.name = student_name
         student.grade = grade
         student.subject = subject
+        student.phone_e164 = student_phone_e164
         student.address = address
         student.notes = notes
         student.lesson_rate = lesson_rate

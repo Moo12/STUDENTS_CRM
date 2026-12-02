@@ -83,6 +83,12 @@
             class="field">
         </div>
         <div>
+          <label class="field-label">טלפון ישיר</label>
+          <input type="tel" name="student_phone" dir="ltr"
+            value="{{ student.phone_e164 or '' if student else '' }}" placeholder="050-0000000"
+            class="field">
+        </div>
+        <div>
           <label class="field-label">מחיר לשיעור (₪)</label>
           <input type="number" name="lesson_rate" step="1" min="0"
             value="{{ student.lesson_rate | int if student and student.lesson_rate else '' }}"
