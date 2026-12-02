@@ -11,6 +11,7 @@ class StudentOut(BaseModel):
     name: str
     grade: str
     subject: Optional[str] = None
+    phone_e164: Optional[str] = None
     status: str
     lesson_type: str
     lesson_rate: Optional[float] = None

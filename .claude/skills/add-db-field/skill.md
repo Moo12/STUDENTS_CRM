@@ -111,7 +111,30 @@ class StudentIn(BaseModel):
 
 ---
 
-### 4. Service Layer — `backend/services/lead_service.py`
+### 4. API Read Schemas — `backend/schemas/api.py` + `backend/services/whatsapp_service.py`
+
+**This step is easy to miss.** Any field visible through the REST API must be added in two places:
+
+**`backend/schemas/api.py`**** → ****`StudentOut`** — the Pydantic model serialized by `GET /api/students`:
+```python
+class StudentOut(BaseModel):
+    ...
+    phone_e164: Optional[str] = None   # add new field here
+```
+
+**`backend/services/whatsapp_service.py`**** → ****`search_students`**** and ****`get_students_by_phone`** — if the field can be used as a lookup key (e.g. a phone number), add it to the `WHERE` clause as an `OR` condition so n8n can find students by that field:
+```python
+from sqlalchemy import or_, select
+
+if phone:
+    normalized = normalize_phone_e164(phone)
+    query = query.where(
+        or_(Parent.phone_e164 == normalized, Student.phone_e164 == normalized)
+    )
+```
+---
+
+### 5. Service Layer — `backend/services/lead_service.py`
 
 Three functions need updating for each new student field:
 
@@ -128,7 +151,7 @@ from backend.models.lead import LessonType, ...
 
 ---
 
-### 5. UI Router — `backend/routers/ui.py`
+### 6. UI Router — `backend/routers/ui.py`
 
 Add a `Form(...)` parameter to both `lead_create` and `lead_update`:
 
@@ -145,7 +168,7 @@ Import `LessonType` at the top of the router file.
 
 ---
 
-### 6. Form Template — `backend/templates/lead_form_partial.html`
+### 7. Form Template — `backend/templates/lead_form_partial.html`
 
 Add a `<select>` in the student section:
 
@@ -167,7 +190,7 @@ Add a `<select>` in the student section:
 
 ---
 
-### 7. Display — `backend/templates/leads.html`
+### 8. Display — `backend/templates/leads.html`
 
 Show a colour-coded pill. Convention: hide the default value to reduce noise.
 
@@ -187,7 +210,7 @@ Show a colour-coded pill. Convention: hide the default value to reduce noise.
 
 ---
 
-### 8. n8n Workflow — `workflow.json`
+### 9. n8n Workflow — `workflow.json`
 
 If the field comes from a WhatsApp/webhook source, update the Code node in `workflow.json`.
 Detect the value from the message text and add it to `student` in the payload:
@@ -209,7 +232,7 @@ After editing `workflow.json`, **reimport it into n8n** (Settings → Import fro
 
 ---
 
-### 9. Commit, Push & Deploy
+### 10. Commit, Push & Deploy
 
 Use the Nimbalyst git commit widget (`mcp__nimbalyst-mcp__developer_git_commit_proposal`) — call `get_session_edited_files` first to collect all changed files, then propose the commit. The user confirms in the widget before anything is staged.
 

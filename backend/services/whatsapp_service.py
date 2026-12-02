@@ -2,7 +2,7 @@ import logging
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.lead import MessageDirection, Parent, Student, WhatsAppMessage
@@ -20,7 +20,7 @@ async def get_students_by_phone(db: AsyncSession, phone_raw: str) -> list[dict]:
     result = await db.execute(
         select(Student, Parent)
         .join(Parent, Student.parent_id == Parent.id)
-        .where(Parent.phone_e164 == phone)
+        .where(or_(Parent.phone_e164 == phone, Student.phone_e164 == phone))
     )
     rows = result.all()
     if not rows:
@@ -50,7 +50,9 @@ async def search_students(
 
     if phone:
         normalized = normalize_phone_e164(phone)
-        query = query.where(Parent.phone_e164 == normalized)
+        query = query.where(
+            or_(Parent.phone_e164 == normalized, Student.phone_e164 == normalized)
+        )
     if student_name:
         query = query.where(Student.name.ilike(f"%{student_name}%"))
     if parent_name:
