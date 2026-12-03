@@ -20,8 +20,9 @@
 
 {# Status filter pills #}
 {% set status_labels = {
-  "new": "חדש", "contacted": "נעשתה פנייה", "active": "פעיל",
-  "inactive": "לא פעיל", "rejected": "נדחה"
+  "new": "חדש", "contacted": "נעשתה פנייה",
+  "trial_lesson": "נקבע שיעור ניסיון", "after_trial_lesson": "אחרי שיעור ניסיון",
+  "active": "פעיל", "inactive": "לא פעיל", "rejected": "נדחה"
 } %}
 
 <div x-data="{ q: '' }">

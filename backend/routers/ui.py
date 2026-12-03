@@ -69,7 +69,7 @@ async def leads_list(request: Request, status: str = "", db: AsyncSession = Depe
             "request": request,
             "leads": leads,
             "active_status": status,
-            "statuses": ["new", "contacted", "active", "inactive", "rejected"],
+            "statuses": ["new", "contacted", "trial_lesson", "after_trial_lesson", "active", "inactive", "rejected"],
         },
     )
 

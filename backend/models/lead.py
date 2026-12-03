@@ -25,6 +25,8 @@ class Base(DeclarativeBase):
 class StudentStatus(str, PyEnum):
     new = "new"
     contacted = "contacted"
+    trial_lesson = "trial_lesson"
+    after_trial_lesson = "after_trial_lesson"
     active = "active"
     inactive = "inactive"
     rejected = "rejected"
