@@ -11,7 +11,11 @@ const p2Grade   = text.match(/כיתה: (?:כיתה )?(.+)/);
 const p2Phone   = text.match(/טלפון הורה: ([\d\-]+)/);
 const p2Parent  = text.match(/שם הורה: (.+)/);
 
-// Shared fields (same label in both patterns)
+// Pattern 3: emoji-prefixed "שם: NAME" / "הורה: PARENT" / "טלפון הורה: PHONE"
+const p3Student = text.match(/שם: (.+)/);
+const p3Parent  = text.match(/(?<!טלפון )הורה: (.+)/);
+
+// Shared fields (same label in all patterns)
 const subjectMatch = text.match(/מקצוע: (.+)/);
 const addressMatch = text.match(/כתובת: (.+)/);
 const notesMatch   = text.match(/הערות: (.+)/);
@@ -28,6 +32,11 @@ if (p1Student && p1Parent) {
   grade       = p2Grade ? p2Grade[1].trim() : null;
   parentName  = p2Parent[1].trim();
   rawPhone    = p2Phone[1].trim();
+} else if (p3Student && p2Phone && p3Parent) {
+  studentName = p3Student[1].trim();
+  grade       = p2Grade ? p2Grade[1].trim() : null;
+  parentName  = p3Parent[1].trim();
+  rawPhone    = p2Phone[1].trim();
 } else {
   return [];
 }
@@ -41,7 +50,8 @@ function normalizePhone(raw) {
 }
 
 const phone_e164  = normalizePhone(rawPhone);
-const notes       = notesMatch ? notesMatch[1].trim() : null;
+const rawNotes    = notesMatch ? notesMatch[1].trim() : null;
+const notes       = (rawNotes && rawNotes !== '-') ? rawNotes : null;
 const lesson_type = (notes && notes.includes('אונליין')) ? 'online' : 'in_person';
 // Strip WhatsApp bold asterisks (*text*) from address
 const address     = addressMatch ? addressMatch[1].trim().replace(/\*/g, '') : null;

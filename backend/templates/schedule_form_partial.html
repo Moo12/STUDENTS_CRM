@@ -12,6 +12,9 @@
         <label class="field-label">יום בשבוע <span style="color:var(--accent);">*</span></label>
         {% set wd_labels = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"] %}
         <select name="weekday" class="field" required>
+          {% if not schedule %}
+          <option value="" disabled selected>בחר יום...</option>
+          {% endif %}
           {% for label in wd_labels %}
           <option value="{{ loop.index0 }}"
             {% if schedule and schedule.weekday == loop.index0 %}selected{% endif %}>
@@ -50,7 +53,7 @@
       <label class="field-label">תחילת לוח זמנים</label>
       <input type="date" name="starts_on"
         value="{{ schedule.starts_on.strftime('%Y-%m-%d') if schedule else '' }}"
-        class="field" dir="ltr">
+        class="field" dir="ltr" required>
     </div>
 
     {% if schedule %}

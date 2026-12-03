@@ -80,7 +80,7 @@ A new `WhatsAppMessage` table (separate from `Note` — different structure and 
 | `whatsapp_message_id` | string, unique | Evolution API message ID — prevents duplicate ingestion |
 | `created_at` | datetime | Server ingestion time |
 
-**Why not reuse ****`Note`****?**
+**Why not reuse \****`Note`**\*\*?**
 - Notes have a `body`, `kind`, `severity`, `resolved_at` — none of which apply to messages
 - WhatsApp messages need `direction`, `sent_at` (from source, not server), and dedup via `whatsapp_message_id`
 - Future: may want outbound logging, read receipts, media attachments — cleaner with its own table
