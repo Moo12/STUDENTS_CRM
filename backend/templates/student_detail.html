@@ -448,7 +448,7 @@
       onmouseover="this.style.background='var(--surface-3)'" onmouseout="this.style.background='none'"></button>
   </div>
   <div x-show="open" x-transition
-       style="overflow-y:auto; max-height:300px; padding:0.75rem; display:flex; flex-direction:column; gap:0.4rem;">
+       style="overflow-y:auto; max-height:300px; padding:0.75rem; display:flex; flex-direction:column; gap:0.75rem;">
     {% for msg in msgs %}
     {% set is_inbound = msg.direction.value == 'inbound' %}
     <div style="display:flex; {% if is_inbound %}justify-content:flex-end;{% endif %}">
