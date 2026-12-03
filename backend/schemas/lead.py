@@ -9,7 +9,9 @@ from backend.models.lead import LessonType
 
 def normalize_phone_e164(raw: str) -> str:
     """Normalize any Israeli/international phone to strict E.164."""
-    digits = re.sub(r"[\s\-\(\)\+]", "", raw)
+    # Strip Unicode directional/formatting marks before processing
+    clean = re.sub(r"[^\d\s\-\(\)\+]", "", raw)
+    digits = re.sub(r"[\s\-\(\)\+]", "", clean)
     digits = re.sub(r"^00", "", digits)
     if digits.startswith("0"):
         digits = "972" + digits[1:]
