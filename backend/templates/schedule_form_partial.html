@@ -50,10 +50,11 @@
 
     {# Starts on #}
     <div>
-      <label class="field-label">תחילת לוח זמנים</label>
-      <input type="date" name="starts_on"
+      <label class="field-label">תחילת לוח זמנים <span style="color:var(--accent);">*</span></label>
+      <input type="date" name="starts_on" id="sched-starts-on"
         value="{{ schedule.starts_on.strftime('%Y-%m-%d') if schedule else '' }}"
         class="field" dir="ltr" required>
+      <p id="sched-wd-warn" style="font-size:0.75rem; color:#f59e0b; margin:0.25rem 0 0; display:none;"></p>
     </div>
 
     {% if schedule %}
@@ -75,3 +76,48 @@
 
   </form>
 </div>
+<script>
+(function() {
+  var wdSelect = document.querySelector('select[name="weekday"]');
+  var startsOn = document.getElementById('sched-starts-on');
+  var warn     = document.getElementById('sched-wd-warn');
+  var wdLabels = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+
+  function nextOccurrence(wd) {
+    var today = new Date(); today.setHours(0,0,0,0);
+    var diff = wd - today.getDay();
+    if (diff < 0) diff += 7;
+    var d = new Date(today); d.setDate(today.getDate() + diff);
+    return d;
+  }
+
+  function toISO(d) {
+    return d.getFullYear() + '-' +
+      String(d.getMonth()+1).padStart(2,'0') + '-' +
+      String(d.getDate()).padStart(2,'0');
+  }
+
+  function checkMismatch() {
+    var wd = parseInt(wdSelect.value);
+    var val = startsOn.value;
+    if (isNaN(wd) || !val) { warn.style.display='none'; return; }
+    var parts = val.split('-').map(Number);
+    var dateWd = new Date(parts[0], parts[1]-1, parts[2]).getDay();
+    if (dateWd !== wd) {
+      warn.textContent = 'התאריך שנבחר אינו יום ' + wdLabels[wd] + '. הלוח יתחיל ב‏-' + toISO(nextOccurrence(wd));
+      warn.style.display = 'block';
+    } else {
+      warn.style.display = 'none';
+    }
+  }
+
+  wdSelect.addEventListener('change', function() {
+    var wd = parseInt(this.value);
+    if (!isNaN(wd)) startsOn.value = toISO(nextOccurrence(wd));
+    checkMismatch();
+  });
+
+  startsOn.addEventListener('change', checkMismatch);
+  checkMismatch();
+})();
+</script>
