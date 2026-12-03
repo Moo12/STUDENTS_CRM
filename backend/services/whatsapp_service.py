@@ -80,6 +80,11 @@ async def log_message(
     contact_phone: Optional[str] = None,
     whatsapp_message_id: Optional[str] = None,
 ) -> WhatsAppMessage:
+    if contact_phone:
+        try:
+            contact_phone = normalize_phone_e164(contact_phone)
+        except Exception:
+            pass  # keep raw value if normalization fails
     """Log a WhatsApp message. Raises ValueError if student_id unknown. Skips duplicates."""
     async with db.begin():
         s_result = await db.execute(select(Student).where(Student.id == student_id))
@@ -114,6 +119,6 @@ async def get_messages_for_student(db: AsyncSession, student_id: str) -> list[Wh
     result = await db.execute(
         select(WhatsAppMessage)
         .where(WhatsAppMessage.student_id == student_id)
-        .order_by(WhatsAppMessage.sent_at.desc())
+        .order_by(WhatsAppMessage.sent_at.asc())
     )
     return list(result.scalars().all())
