@@ -524,20 +524,15 @@ import hashlib
 _WEEKDAY_LABELS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"]
 _MONTH_NAMES_HE = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני",
                    "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"]
-_STUDENT_COLORS = [
-    "#2563eb", "#7c3aed", "#db2777", "#059669", "#d97706",
-    "#0891b2", "#dc2626", "#0f766e", "#4f46e5", "#c2410c",
-]
-
-
 def _israeli_weekday(d) -> int:
     """Convert Python weekday (Mon=0) to Israeli (Sun=0)."""
     return (d.weekday() + 1) % 7
 
 
 def _student_color(student_id: str) -> str:
-    h = int(hashlib.md5(student_id.encode()).hexdigest()[:8], 16)
-    return _STUDENT_COLORS[h % len(_STUDENT_COLORS)]
+    digest = hashlib.md5(student_id.encode()).hexdigest()
+    hue = int(digest[:8], 16) % 360
+    return f"hsl({hue}, 70%, 40%)"
 
 
 @router.get("/schedule", response_class=HTMLResponse)
