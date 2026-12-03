@@ -77,6 +77,7 @@ async def log_message(
     direction: MessageDirection,
     body: str,
     sent_at: datetime,
+    contact_phone: Optional[str] = None,
     whatsapp_message_id: Optional[str] = None,
 ) -> WhatsAppMessage:
     """Log a WhatsApp message. Raises ValueError if student_id unknown. Skips duplicates."""
@@ -101,6 +102,7 @@ async def log_message(
             direction=direction,
             body=body,
             sent_at=sent_at,
+            contact_phone=contact_phone,
             whatsapp_message_id=whatsapp_message_id,
         )
         db.add(msg)

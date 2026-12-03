@@ -268,6 +268,7 @@ class WhatsAppMessage(Base):
     )
     body: Mapped[str] = mapped_column(String, nullable=False)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    contact_phone: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     whatsapp_message_id: Mapped[Optional[str]] = mapped_column(String, unique=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

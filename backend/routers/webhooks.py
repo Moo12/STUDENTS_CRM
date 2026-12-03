@@ -62,6 +62,7 @@ async def log_whatsapp_message(
             direction=direction,
             body=body.body,
             sent_at=body.sent_at,
+            contact_phone=body.contact_phone,
             whatsapp_message_id=body.whatsapp_message_id,
         )
     except ValueError as e:

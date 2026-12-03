@@ -44,6 +44,7 @@ class WhatsAppIngest(BaseModel):
     direction: str  # "inbound" | "outbound"
     body: str
     sent_at: datetime
+    contact_phone: Optional[str] = None
     whatsapp_message_id: Optional[str] = None
 
 
