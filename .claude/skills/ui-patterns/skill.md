@@ -42,7 +42,7 @@ The global modal lives in `base.html`. All modal-opening flows use the same chai
 hx-get → swaps HTML into #modal-body → hx-on::after-swap fires open-modal CustomEvent → Alpine x-data on #modal-root sets open=true
 ```
 
-**`base.html` wiring (already in place — do not duplicate):**
+**`base.html`**** wiring (already in place — do not duplicate):**
 ```html
 <!-- Overlay listens for the event -->
 <div id="modal-root"
@@ -256,7 +256,7 @@ Color map (define once at top of template or in context):
 Use these in order of visual weight (most prominent → least):
 
 | Class | Use |
-|---|---|
+| --- | --- |
 | `btn btn-primary` | Main CTA per form/section |
 | `btn btn-secondary` | Secondary action, add button |
 | `btn btn-muted` | Inline row action (edit) |
@@ -284,9 +284,9 @@ Add `btn-sm` to any of the above to reduce padding for use in row-level actions.
 </div>
 ```
 
-**`dir="ltr"` on date/time/number/phone fields** — these always render LTR even in RTL layout.
+**`dir="ltr"`**** on date/time/number/phone fields** — these always render LTR even in RTL layout.
 
-**Optional float/int fields — do NOT use `Optional[float] = Form(None)`** — FastAPI raises a validation error when the browser submits an empty string. Use:
+**Optional float/int fields — do NOT use \****`Optional[float] = Form(None)`** — FastAPI raises a validation error when the browser submits an empty string. Use:
 ```python
 lesson_rate: str = Form("")
 # then convert manually:
@@ -381,10 +381,10 @@ This renders as small-caps uppercase tracking, faint color. Pair with a row-leve
 ## 15. Hebrew Copy Conventions
 
 | Context | Phrase |
-|---|---|
+| --- | --- |
 | Back link | חזרה |
-| Add lesson | + הוסף שיעור |
-| Add recurring schedule | + הוסף שיעור קבוע |
+| Add lesson | - הוסף שיעור |
+| Add recurring schedule | - הוסף שיעור קבוע |
 | Edit button (row) | עריכה |
 | Delete button (row) | מחיקה |
 | Remove (soft-end) | הסר |
@@ -418,3 +418,180 @@ Then render inline in a row:
 ```
 
 Default location pre-selection: pass `lesson_type` as a query param from the "add lesson" button, then in the router convert it via `_LESSON_TYPE_TO_LOCATION = {"online": "online", "in_person": "student_place", "hybrid": "student_place"}`.
+
+---
+
+## 17. Stack Constraints (Read Before Writing Any UI)
+
+This project uses **server-rendered Jinja2 templates + HTMX + Alpine.js v3**. There is no build toolchain, no bundler, no Tailwind, no React, no Vue.
+
+Rules that always apply:
+- Write inline `style="..."` attributes or use existing CSS classes from `base.html`. Do **not** create new `.css` files or `<style>` blocks in templates.
+- Do **not** introduce new JS libraries. Alpine.js and HTMX are already loaded globally in `base.html`.
+- Do **not** invoke the `frontend-design` global skill — it assumes creative freedom and a build toolchain, neither of which apply here.
+- All pages are RTL (`<html dir="rtl">`). Logical CSS properties (`margin-inline-start`, `padding-inline-end`) follow RTL automatically; `left`/`right` in absolute/fixed positioning do not — be explicit.
+- The `<main>` container is `max-width:720px; padding:1.5rem 1rem` centered. Never break out of this container (no negative margins, no `width:100vw`).
+- The fixed navbar height is **52px**. Any `position:sticky` or `position:fixed` content inside `<main>` must account for this offset.
+
+---
+
+## 18. Design Tokens Reference
+
+All CSS custom properties are defined in `base.html` `:root`. Use these in every inline style — never hardcode colour values that duplicate them.
+
+**Palette (derived from \****`--bg`***\* and \****`--accent`**\*\*):**
+
+| Token | Default value | Use |
+| --- | --- | --- |
+| `--bg` | `#b4eae3ff` | Page canvas background |
+| `--surface` | `color-mix(--bg 15%, ``````#fff``````)` | Card / panel background |
+| `--surface-2` | `color-mix(--bg 50%, ``````#fff``````)` | Hover background, nested surfaces |
+| `--surface-3` | `color-mix(--bg 75%, ``````#fff``````)` | Pressed / selected rows |
+| `--border` | `color-mix(--bg 65%, ``````#fff``````)` | Standard border |
+| `--border-light` | `color-mix(--bg 48%, ``````#fff``````)` | Subtle / inner borders |
+| `--accent` | `#110014` | Primary action, links, focus rings |
+| `--accent-hover` | `color-mix(--accent 80%, #000)` | Button hover state |
+| `--accent-dim` | `color-mix(--accent 10%, --surface)` | Tinted background behind accent element |
+| `--text` | `#1a1714` | Body text |
+| `--text-muted` | `#736e67` | Secondary / helper text |
+| `--text-faint` | `#5e5a56` | Placeholder, captions, metadata |
+| `--danger` | (red) | Destructive action text/border |
+
+**Typography scale:**
+
+| Size | rem | Use |
+| --- | --- | --- |
+| caption | `0.75rem` | Timestamps, metadata labels, pill text |
+| label | `0.8125rem` | Row action buttons, stats, secondary copy |
+| body | `0.875rem` | Form inputs (`.field`), standard body text |
+| nav | `0.9375rem` | Nav links |
+| base | `1rem` | Section headings, modal titles |
+
+---
+
+## 19. Responsive / Mobile
+
+The only breakpoint in this codebase is **480px** (phone portrait). Desktop-first: write for desktop, then collapse for mobile inside a `<style>` block at the bottom of the template or as a one-time entry in `base.html`.
+
+### 19.1 Two-column grid → single column
+
+Every `grid-template-columns:1fr 1fr` form grid **must** include a media-query collapse. Use a wrapper class:
+
+```html
+<div class="two-col">
+  <div>...</div>
+  <div>...</div>
+</div>
+```
+
+Add once to `base.html`:
+```css
+.two-col { display:grid; grid-template-columns:1fr 1fr; gap:0.625rem; }
+@media (max-width: 480px) { .two-col { grid-template-columns:1fr; } }
+```
+
+Do not use an inline `style="display:grid; grid-template-columns:1fr 1fr"` for paired fields — use `.two-col` so the collapse is automatic.
+
+### 19.2 iOS input zoom fix
+
+iOS Safari zooms the viewport when any `<input>`, `<select>`, or `<textarea>` with `font-size < 16px` receives focus. The `.field` class uses `0.875rem` (14px) which triggers this.
+
+Add to `base.html` once:
+```css
+@media (max-width: 480px) {
+  .field { font-size: 1rem; }
+}
+```
+
+### 19.3 Tap target minimum
+
+All interactive elements on mobile must have a minimum **44×44px** tap target (Apple HIG / WCAG 2.5.5). The `.btn-sm` class has `0.3125rem 0.75rem` padding which falls short.
+
+Add to `base.html`:
+```css
+@media (max-width: 480px) {
+  .btn-sm { padding: 0.6rem 0.875rem !important; }
+  /* icon-only buttons: enforce minimum size */
+  .btn-icon { min-width:44px; min-height:44px; }
+}
+```
+
+For row-action buttons inside dense lists, wrap the icon in a `<button class="btn-icon">` so it gets the minimum size without reflowing text.
+
+### 19.4 Modal on mobile
+
+The modal overlay uses `max-width:500px`. On a 375px screen this is fine, but the horizontal padding disappears. Use a width floor:
+
+```html
+style="width: min(500px, calc(100vw - 2rem)); max-height:88vh; ..."
+```
+
+This is already correct in `base.html` — do **not** change it. Modal *content* (forms inside the modal) must still use `.two-col` so their grids collapse.
+
+### 19.5 Horizontal overflow protection
+
+Any flex row with many children (stat strips, pill filters, lesson rows) can cause horizontal scroll. Rules:
+
+- Pill filter rows: always `flex-wrap:wrap`
+- Stat strips: always `flex-wrap:wrap`
+- Lesson/schedule rows: use `min-width:0` on flex children that contain long text so they can truncate rather than overflow
+- Never set `overflow:visible` on `<main>` or `.card` — the default `overflow:hidden` on the page container prevents scroll bleed
+
+```html
+<!-- safe lesson row child -->
+<span style="flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+  {{ student.name }}
+</span>
+```
+
+### 19.6 Touch vs. mouse interactions
+
+**Alpine.js wiring:** `x-data="{ menuOpen: false }"` is on `<nav>`. The hamburger button toggles it. The dropdown uses `x-show="menuOpen" x-cloak x-transition`. Both the hamburger SVGs (open/close) use `x-show` to swap icons.
+Touch devices do not fire `dblclick`. Every row that uses `hx-trigger="dblclick"` for inline edit **must** also have an explicit edit button visible at all times on mobile. The double-click is a desktop convenience, not the primary affordance.
+
+Alpine.js `x-show` / `x-transition` works on touch — no changes needed there.
+
+### 19.7 Checklist before shipping any template change
+
+- [ ] All `grid-template-columns:1fr 1fr` → replaced with `.two-col`
+- [ ] No hardcoded colour values — using CSS tokens
+- [ ] Font sizes use the typography scale (not arbitrary `px` values)
+- [ ] Flex rows that could overflow have `flex-wrap:wrap` or truncation
+- [ ] Interactive elements that are small on desktop have `.btn-icon` or sufficient padding on mobile
+- [ ] Tested at 375px viewport width in browser DevTools
+
+---
+
+## 20. Mobile Navbar (Hamburger Menu)
+
+The navbar in `base.html` is responsive. On desktop (>480px) it shows all links inline. On mobile it collapses to logo + hamburger button that reveals a dropdown.
+
+**Key classes (defined in \****`base.html`**\*\*):**
+
+| Class | Desktop | Mobile |
+| --- | --- | --- |
+| `.nav-desktop-only` | visible (`display:contents`) | `display:none !important` |
+| `.nav-hamburger` | `display:none` | `display:flex !important` |
+| `.nav-mobile-link` | n/a | Full-width row, `min-height:44px` |
+
+**Pattern — apply to any new nav links:**
+
+Desktop link (inside the `.nav-desktop-only` div):
+```html
+<a href="/new-route" class="nav-link {% if request.url.path == '/new-route' %}nav-link-active{% endif %}">
+  תווית
+</a>
+```
+
+Mobile link (inside the `x-show="menuOpen"` dropdown div, after the last `<a>`):
+```html
+<a href="/new-route" class="nav-mobile-link {% if request.url.path == '/new-route' %}nav-link-active{% endif %}">
+  תווית
+</a>
+```
+Both must be added in sync whenever a new top-level route is created.
+
+
+**Active state:** `.nav-link-active` is reused for mobile links — it sets `color:var(--accent); font-weight:700`.
+
+**Logout on mobile:** Rendered as a `<button>` inside a `<form method="post" action="/logout">` with matching `.nav-mobile-link` min-height and `color:var(--danger)` to distinguish it visually.

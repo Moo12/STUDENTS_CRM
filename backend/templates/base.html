@@ -248,31 +248,102 @@
       background: var(--surface-2); color: var(--text-faint); border: 1px solid var(--border);
       padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 500;
     }
+
+    /* ── Responsive grid ────────────────────────────────────── */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; }
+    .btn-icon { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
+    /* ── Mobile nav ─────────────────────────────────────────── */
+    .nav-desktop-only { }  /* visible on desktop; hidden on mobile via media query below */
+    .nav-hamburger { display: none; align-items: center; justify-content: center; padding: 0.375rem; }
+    .nav-mobile-link {
+      display: flex; align-items: center; min-height: 44px;
+      padding: 0.625rem 0; font-size: 0.9375rem; font-weight: 500;
+      color: var(--text-muted); text-decoration: none;
+      border-bottom: 1px solid var(--border-light);
+    }
+    .nav-mobile-link:hover { color: var(--accent); }
+    .nav-mobile-link.nav-link-active { color: var(--accent); font-weight: 700; }
+
+    /* ── Global mobile overrides ────────────────────────────── */
+    @media (max-width: 480px) {
+      .two-col { grid-template-columns: 1fr; }
+      .nav-desktop-only { display: none !important; }
+      .nav-hamburger { display: flex !important; }
+      .field { font-size: 1rem; }           /* prevent iOS viewport zoom on input focus */
+      .btn-sm { padding: 0.6rem 0.875rem !important; }  /* minimum 44px tap target */
+      .col-slug { display: none; }          /* hide slug column on admin tables */
+    }
   </style>
   <script>tailwind.config = { theme: { extend: { fontFamily: { sans: ['Heebo', 'sans-serif'] } } } }</script>
 </head>
 <body>
 
   {% block navbar %}
-  <nav class="nav" style="padding: 0 1.25rem;">
+  <div x-data="{ menuOpen: false }">
+
+  <!-- Full-page backdrop — fixed, covers everything when mobile menu is open -->
+  <div x-show="menuOpen" x-cloak x-transition.opacity
+       @click="menuOpen = false"
+       style="position:fixed; inset:0; z-index:9;
+              background:rgba(0,0,0,0.45); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px);">
+  </div>
+
+  <nav class="nav" style="padding: 0 1.25rem; position:relative; z-index:10;">
     <div style="max-width:720px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; height:52px;">
-      <div style="display:flex; align-items:center; gap:1.5rem;">
+
+      <!-- RIGHT side (RTL): hamburger first (mobile) + logo always + desktop links -->
+      <div style="display:flex; align-items:center; gap:0.75rem;">
+        <!-- Hamburger: first in DOM = rightmost in RTL, hidden on desktop -->
+        <button class="nav-hamburger btn btn-ghost"
+                @click="menuOpen = !menuOpen"
+                :aria-expanded="menuOpen.toString()"
+                aria-label="תפריט ניווט">
+          <svg x-show="!menuOpen" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+          </svg>
+          <svg x-show="menuOpen" x-cloak width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
         <a href="/" class="nav-logo {% if not request.url.path.startswith('/admin') %}nav-logo-active{% endif %}">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
           </svg>
           כל התלמידים
         </a>
-        <a href="/schedule" class="nav-link {% if request.url.path == '/schedule' %}nav-link-active{% endif %}">לוח שיעורים</a>
-        <a href="/billing" class="nav-link {% if request.url.path == '/billing' %}nav-link-active{% endif %}">חיובים</a>
-        <a href="/admin/sources" class="nav-link {% if request.url.path == '/admin/sources' %}nav-link-active{% endif %}">מקורות</a>
-        <a href="/admin/channels" class="nav-link {% if request.url.path == '/admin/channels' %}nav-link-active{% endif %}">ערוצים</a>
+        <div class="nav-desktop-only" style="display:flex; align-items:center; gap:1.5rem;">
+          <a href="/schedule" class="nav-link {% if request.url.path == '/schedule' %}nav-link-active{% endif %}">לוח שיעורים</a>
+          <a href="/billing" class="nav-link {% if request.url.path == '/billing' %}nav-link-active{% endif %}">חיובים</a>
+          <a href="/admin/sources" class="nav-link {% if request.url.path == '/admin/sources' %}nav-link-active{% endif %}">מקורות</a>
+          <a href="/admin/channels" class="nav-link {% if request.url.path == '/admin/channels' %}nav-link-active{% endif %}">ערוצים</a>
+        </div>
       </div>
-      <form method="post" action="/logout">
+
+      <!-- LEFT side (RTL): logout desktop only -->
+      <form method="post" action="/logout" class="nav-desktop-only">
         <button class="btn btn-ghost" style="font-size:0.8125rem;">יציאה</button>
       </form>
     </div>
+
+    <!-- Mobile dropdown menu -->
+    <div x-show="menuOpen" x-transition x-cloak
+         style="border-top:1px solid var(--border); background:var(--surface);">
+      <div style="max-width:720px; margin:0 auto; padding:0.25rem 1.25rem 0.75rem;">
+        <a href="/" class="nav-mobile-link {% if not request.url.path.startswith('/admin') %}nav-link-active{% endif %}">כל התלמידים</a>
+        <a href="/schedule" class="nav-mobile-link {% if request.url.path == '/schedule' %}nav-link-active{% endif %}">לוח שיעורים</a>
+        <a href="/billing" class="nav-mobile-link {% if request.url.path == '/billing' %}nav-link-active{% endif %}">חיובים</a>
+        <a href="/admin/sources" class="nav-mobile-link {% if request.url.path == '/admin/sources' %}nav-link-active{% endif %}">מקורות</a>
+        <a href="/admin/channels" class="nav-mobile-link {% if request.url.path == '/admin/channels' %}nav-link-active{% endif %}">ערוצים</a>
+        <form method="post" action="/logout">
+          <button style="width:100%; text-align:right; background:none; border:none; font-family:'Heebo',sans-serif;
+                         font-size:0.9375rem; color:var(--danger); font-weight:500; cursor:pointer;
+                         display:flex; align-items:center; min-height:44px; padding:0.625rem 0;">יציאה</button>
+        </form>
+      </div>
+    </div>
   </nav>
+  </div>{# end x-data menuOpen #}
   {% endblock %}
 
   <main class="page-anim" style="max-width:720px; margin:0 auto; padding:1.5rem 1rem; position:relative; z-index:1;">

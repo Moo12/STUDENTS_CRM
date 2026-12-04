@@ -115,14 +115,14 @@ class StudentIn(BaseModel):
 
 **This step is easy to miss.** Any field visible through the REST API must be added in two places:
 
-**`backend/schemas/api.py`**** → ****`StudentOut`** — the Pydantic model serialized by `GET /api/students`:
+**`backend/schemas/api.py`**** → \****`StudentOut`** — the Pydantic model serialized by `GET /api/students`:
 ```python
 class StudentOut(BaseModel):
     ...
     phone_e164: Optional[str] = None   # add new field here
 ```
 
-**`backend/services/whatsapp_service.py`**** → ****`search_students`**** and ****`get_students_by_phone`** — if the field can be used as a lookup key (e.g. a phone number), add it to the `WHERE` clause as an `OR` condition so n8n can find students by that field:
+**`backend/services/whatsapp_service.py`**** → \****`search_students`***\* and \****`get_students_by_phone`** — if the field can be used as a lookup key (e.g. a phone number), add it to the `WHERE` clause as an `OR` condition so n8n can find students by that field:
 ```python
 from sqlalchemy import or_, select
 

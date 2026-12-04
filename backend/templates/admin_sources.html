@@ -62,7 +62,7 @@
     <thead>
       <tr>
         <th>שם</th>
-        <th>כינוי</th>
+        <th class="col-slug">כינוי</th>
         <th>תשלום</th>
         <th style="width:5rem; text-align:center;">לידים</th>
         <th style="width:7rem;"></th>
@@ -72,7 +72,7 @@
     <tbody x-data="{ editing: false }">
       <tr x-show="!editing">
         <td style="color:var(--text); font-weight:500;">{{ row.source.name }}</td>
-        <td><span class="slug-tag" dir="ltr">{{ row.source.slug }}</span></td>
+        <td class="col-slug"><span class="slug-tag" dir="ltr">{{ row.source.slug }}</span></td>
         <td style="font-size:0.8125rem; color:var(--text-muted);">{{ payment_labels[row.source.payment_type.value] }}</td>
         <td style="text-align:center;">
           <span class="count-chip">{{ row.student_count }}</span>
