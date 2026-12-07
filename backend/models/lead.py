@@ -243,6 +243,9 @@ class Lesson(Base):
     )
     cancel_reason: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     notify_whatsapp: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, server_default="1")
+    tymeslot_booking_id: Mapped[Optional[str]] = mapped_column(String, unique=True, nullable=True)
+    zoom_link: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    reminder_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     extra: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -274,3 +277,16 @@ class WhatsAppMessage(Base):
 
     student: Mapped["Student"] = relationship("Student", back_populates="whatsapp_messages")
     parent: Mapped["Parent"] = relationship("Parent")
+
+
+class NotificationSettings(Base):
+    __tablename__ = "notification_settings"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    reminder_minutes_before: Mapped[int] = mapped_column(Integer, default=30, nullable=False)
+    booking_confirmation_template: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    reminder_template: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    post_trial_template: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

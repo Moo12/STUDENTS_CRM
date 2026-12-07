@@ -8,7 +8,8 @@ from backend.middleware.auth import verify_webhook_secret
 from backend.models.lead import MessageDirection
 from backend.schemas.api import WhatsAppIngest, WhatsAppLogResponse
 from backend.schemas.lead import IngestEnvelope, LeadResponse
-from backend.services import lead_service, whatsapp_service
+from backend.schemas.tymeslot import TymeslotWebhookPayload
+from backend.services import lead_service, tymeslot_service, whatsapp_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
@@ -69,3 +70,34 @@ async def log_whatsapp_message(
         raise HTTPException(status_code=422, detail=str(e))
 
     return WhatsAppLogResponse(status="logged", message_id=msg.id)
+
+
+@router.post("/tymeslot")
+async def tymeslot_webhook(
+    payload: TymeslotWebhookPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    logger.info("tymeslot webhook received: event=%s body=%s", payload.event, payload.model_dump())
+
+    handlers = {
+        "booking.created": tymeslot_service.handle_booking_created,
+        "booking.cancelled": tymeslot_service.handle_booking_cancelled,
+        "booking.canceled": tymeslot_service.handle_booking_cancelled,
+        "booking.rescheduled": tymeslot_service.handle_booking_rescheduled,
+    }
+
+    handler = handlers.get(payload.event)
+    if handler is None:
+        logger.info("tymeslot: unhandled event type=%s", payload.event)
+        return {"status": "ignored", "event": payload.event}
+
+    try:
+        await handler(db, payload)
+        await db.commit()
+    except Exception:
+        logger.exception("tymeslot: error handling event=%s", payload.event)
+        await db.rollback()
+        raise HTTPException(status_code=500, detail="Internal error")
+
+    return {"status": "ok"}

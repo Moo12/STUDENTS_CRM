@@ -1,0 +1,286 @@
+import logging
+import uuid
+from datetime import datetime, timezone
+from typing import Optional
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.models.lead import (
+    CancelInitiator,
+    Lesson,
+    LessonLocation,
+    LessonStatus,
+    NotificationSettings,
+    Parent,
+    Source,
+    Student,
+    StudentStatus,
+)
+from backend.schemas.lead import normalize_phone_e164
+from backend.schemas.tymeslot import TymeslotBooking, TymeslotWebhookPayload
+
+logger = logging.getLogger(__name__)
+
+TRIAL_SLUGS = {"trial-lesson-online", "trial-lesson-in-person"}
+ONLINE_SLUGS = {"trial-lesson-online", "repeated-lesson-online"}
+
+DEFAULT_CONFIRMATION_TEMPLATE = (
+    "שלום {student_name}! שיעורך נקבע ל-{lesson_date} בשעה {lesson_time}."
+    "{zoom_line}"
+    " נתראה! 🎓"
+)
+DEFAULT_REMINDER_TEMPLATE = (
+    "תזכורת: שיעורך עם מעיין מתחיל בעוד {minutes} דקות."
+    "{zoom_line}"
+)
+DEFAULT_POST_TRIAL_TEMPLATE = (
+    "שלום {student_name}! תודה על השיעור הניסיון. מקווה שנהנת! "
+    "אשמח לשמוע אם תרצה להמשיך עם שיעורים קבועים. 😊"
+)
+
+
+async def _get_or_create_tymeslot_source(db: AsyncSession) -> Source:
+    result = await db.execute(select(Source).where(Source.slug == "tymeslot"))
+    source = result.scalar_one_or_none()
+    if source is None:
+        source = Source(
+            id=str(uuid.uuid4()),
+            slug="tymeslot",
+            name="Tymeslot Self-Booking",
+        )
+        db.add(source)
+        await db.flush()
+    return source
+
+
+async def _get_or_create_parent(
+    db: AsyncSession, name: str, phone_e164: str, email: Optional[str]
+) -> Parent:
+    result = await db.execute(select(Parent).where(Parent.phone_e164 == phone_e164))
+    parent = result.scalar_one_or_none()
+    if parent is None:
+        parent = Parent(name=name, phone_e164=phone_e164, email=email)
+        db.add(parent)
+        await db.flush()
+    else:
+        if email and not parent.email:
+            parent.email = email
+    return parent
+
+
+async def _get_or_create_student(
+    db: AsyncSession, parent: Parent, source: Source, name: str, is_online: bool
+) -> Student:
+    result = await db.execute(
+        select(Student).where(
+            Student.parent_id == parent.id,
+            Student.name == name,
+            Student.source_id == source.id,
+        )
+    )
+    student = result.scalar_one_or_none()
+    if student is None:
+        from backend.models.lead import LessonType
+        student = Student(
+            parent_id=parent.id,
+            source_id=source.id,
+            name=name,
+            grade="unknown",
+            lesson_type=LessonType.online if is_online else LessonType.in_person,
+            status=StudentStatus.trial_lesson,
+            custom_metadata={},
+        )
+        db.add(student)
+        await db.flush()
+    return student
+
+
+def _extract_booking(payload: TymeslotWebhookPayload) -> Optional[TymeslotBooking]:
+    if payload.booking:
+        return payload.booking
+    # Handle "data": {"booking": {...}} envelope
+    if payload.data and isinstance(payload.data, dict):
+        b = payload.data.get("booking")
+        if b:
+            return TymeslotBooking(**b)
+    return None
+
+
+def _zoom_link(booking: TymeslotBooking) -> Optional[str]:
+    if booking.zoom_join_url:
+        return booking.zoom_join_url
+    if booking.video_call_url:
+        return booking.video_call_url
+    loc = booking.location
+    if isinstance(loc, dict):
+        return loc.get("join_url") or loc.get("url")
+    return None
+
+
+def _meeting_type_slug(booking: TymeslotBooking) -> str:
+    if booking.meeting_type and booking.meeting_type.slug:
+        return booking.meeting_type.slug
+    return ""
+
+
+async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
+    booking = _extract_booking(payload)
+    if not booking:
+        logger.warning("tymeslot booking.created: no booking object found in payload")
+        return
+
+    booking_id = booking.id or booking.uid
+    if not booking_id:
+        logger.warning("tymeslot booking.created: no booking id")
+        return
+
+    # Idempotency check
+    existing = await db.execute(
+        select(Lesson).where(Lesson.tymeslot_booking_id == booking_id)
+    )
+    if existing.scalar_one_or_none():
+        logger.info("tymeslot booking.created: already processed booking_id=%s", booking_id)
+        return
+
+    attendee = booking.attendee
+    if not attendee:
+        logger.warning("tymeslot booking.created: no attendee in payload, booking_id=%s", booking_id)
+        return
+
+    raw_phone = (attendee.phone or "").strip()
+    phone_e164 = normalize_phone_e164(raw_phone) if raw_phone else None
+    if not phone_e164:
+        logger.warning(
+            "tymeslot booking.created: attendee has no phone, cannot create lead. booking_id=%s email=%s",
+            booking_id, attendee.email,
+        )
+        return
+
+    slug = _meeting_type_slug(booking)
+    is_trial = slug in TRIAL_SLUGS
+    is_online = slug in ONLINE_SLUGS
+    zoom_link = _zoom_link(booking)
+
+    source = await _get_or_create_tymeslot_source(db)
+    parent = await _get_or_create_parent(db, attendee.name or "Unknown", phone_e164, attendee.email)
+
+    result = await db.execute(
+        select(Student).where(
+            Student.parent_id == parent.id,
+            Student.source_id == source.id,
+        )
+    )
+    student = result.scalar_one_or_none()
+
+    if student is None:
+        if not is_trial:
+            logger.warning(
+                "tymeslot booking.created: no existing student for repeated lesson, creating. booking_id=%s",
+                booking_id,
+            )
+        student = await _get_or_create_student(db, parent, source, attendee.name or "Unknown", is_online)
+
+    if is_trial:
+        student.status = StudentStatus.trial_lesson
+    elif student.status not in (StudentStatus.active, StudentStatus.after_trial_lesson):
+        student.status = StudentStatus.active
+
+    scheduled_at = None
+    if booking.start_time:
+        try:
+            scheduled_at = datetime.fromisoformat(booking.start_time.replace("Z", "+00:00"))
+        except ValueError:
+            logger.warning("tymeslot: could not parse start_time=%s", booking.start_time)
+
+    lesson = Lesson(
+        student_id=student.id,
+        scheduled_at=scheduled_at or datetime.now(timezone.utc),
+        duration_minutes=booking.duration or 60,
+        status=LessonStatus.scheduled,
+        location=LessonLocation.online if is_online else LessonLocation.in_person,
+        tymeslot_booking_id=booking_id,
+        zoom_link=zoom_link,
+        extra={"meeting_type_slug": slug, "is_trial": is_trial},
+    )
+    db.add(lesson)
+    await db.flush()
+    logger.info(
+        "tymeslot booking.created: lesson=%s student=%s booking_id=%s",
+        lesson.id, student.id, booking_id,
+    )
+
+
+async def handle_booking_cancelled(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
+    booking = _extract_booking(payload)
+    if not booking:
+        return
+
+    booking_id = booking.id or booking.uid
+    result = await db.execute(
+        select(Lesson).where(Lesson.tymeslot_booking_id == booking_id)
+    )
+    lesson = result.scalar_one_or_none()
+    if not lesson:
+        logger.warning("tymeslot booking.cancelled: lesson not found for booking_id=%s", booking_id)
+        return
+
+    lesson.status = LessonStatus.canceled
+    lesson.cancel_initiator = CancelInitiator.student
+
+    is_series_cancel = bool(booking.series_id and not booking.is_part_of_series)
+    if is_series_cancel:
+        student_result = await db.execute(
+            select(Student).where(Student.id == lesson.student_id)
+        )
+        student = student_result.scalar_one_or_none()
+        if student:
+            student.status = StudentStatus.inactive
+            logger.info("tymeslot: series cancelled → student %s set to inactive", student.id)
+
+    await db.flush()
+    logger.info("tymeslot booking.cancelled: lesson=%s booking_id=%s", lesson.id, booking_id)
+
+
+async def handle_booking_rescheduled(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
+    booking = _extract_booking(payload)
+    if not booking:
+        return
+
+    booking_id = booking.id or booking.uid
+    result = await db.execute(
+        select(Lesson).where(Lesson.tymeslot_booking_id == booking_id)
+    )
+    lesson = result.scalar_one_or_none()
+    if not lesson:
+        logger.warning("tymeslot booking.rescheduled: lesson not found for booking_id=%s", booking_id)
+        return
+
+    if booking.start_time:
+        try:
+            lesson.scheduled_at = datetime.fromisoformat(booking.start_time.replace("Z", "+00:00"))
+            lesson.reminder_sent_at = None  # reset so reminder fires again
+        except ValueError:
+            logger.warning("tymeslot: could not parse rescheduled start_time=%s", booking.start_time)
+
+    await db.flush()
+    logger.info("tymeslot booking.rescheduled: lesson=%s booking_id=%s", lesson.id, booking_id)
+
+
+async def get_settings(db: AsyncSession) -> NotificationSettings:
+    result = await db.execute(select(NotificationSettings).limit(1))
+    settings = result.scalar_one_or_none()
+    if settings is None:
+        settings = NotificationSettings()
+        db.add(settings)
+        await db.flush()
+    return settings
+
+
+async def update_settings(db: AsyncSession, **kwargs) -> NotificationSettings:
+    settings = await get_settings(db)
+    for key, value in kwargs.items():
+        if hasattr(settings, key):
+            setattr(settings, key, value)
+    await db.flush()
+    return settings
