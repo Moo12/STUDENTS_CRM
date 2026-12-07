@@ -1,7 +1,7 @@
 """add tymeslot integration fields
 
-Revision ID: a7b8c9d0e1f2
-Revises: f6a7b8c9d0e1
+Revision ID: 3ae1f2a3b4c5
+Revises: 29d0e1f2a3b4
 Create Date: 2026-12-07 00:00:00.000000
 
 """
@@ -11,8 +11,8 @@ from alembic import op
 import sqlalchemy as sa
 
 
-revision: str = 'a7b8c9d0e1f2'
-down_revision: Union[str, None] = 'f6a7b8c9d0e1'
+revision: str = '3ae1f2a3b4c5'
+down_revision: Union[str, None] = '29d0e1f2a3b4'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
