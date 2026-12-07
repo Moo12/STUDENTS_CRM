@@ -3,6 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import verify_webhook_secret
 from backend.models.lead import MessageDirection
@@ -78,6 +79,13 @@ async def tymeslot_webhook(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
+    if settings.tymeslot_webhook_secret:
+        auth = request.headers.get("Authorization", "")
+        token = auth.removeprefix("Bearer ").strip()
+        import secrets as _secrets
+        if not _secrets.compare_digest(token, settings.tymeslot_webhook_secret):
+            raise HTTPException(status_code=401, detail="Invalid Tymeslot webhook secret")
+
     logger.info("tymeslot webhook received: event=%s body=%s", payload.event, payload.model_dump())
 
     handlers = {

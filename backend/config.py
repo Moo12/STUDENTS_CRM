@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     app_secret_key: str = ""
     session_max_age_seconds: int = 2592000
     webhook_secret: str = ""
+    tymeslot_webhook_secret: str = ""
     n8n_webhook_url_send_whatsapp: str = ""
     n8n_webhook_url_lead_created: str = ""
     allowed_origins: str = "http://localhost:8000"
