@@ -54,8 +54,8 @@ def upgrade() -> None:
     indexes = conn.execute(text("PRAGMA index_list(lessons)")).fetchall()
     index_names = {row[1] for row in indexes}
     if "ix_lessons_tymeslot_booking_id" not in index_names:
-        op.create_unique_index(
-            "ix_lessons_tymeslot_booking_id", "lessons", ["tymeslot_booking_id"]
+        op.create_index(
+            "ix_lessons_tymeslot_booking_id", "lessons", ["tymeslot_booking_id"], unique=True
         )
 
     if not _table_exists("notification_settings"):
