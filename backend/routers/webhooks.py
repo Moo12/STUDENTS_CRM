@@ -79,14 +79,9 @@ async def tymeslot_webhook(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    logger.info("tymeslot webhook headers: %s", dict(request.headers))
     if settings.tymeslot_webhook_secret:
         import secrets as _secrets
-        token = (
-            request.headers.get("Tymeslot-Token")
-            or request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-        )
-        logger.info("tymeslot webhook token received: %r expected: %r", token, settings.tymeslot_webhook_secret)
+        token = request.headers.get("x-tymeslot-token", "")
         if not _secrets.compare_digest(token, settings.tymeslot_webhook_secret):
             raise HTTPException(status_code=401, detail="Invalid Tymeslot webhook secret")
 
