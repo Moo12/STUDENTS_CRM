@@ -266,7 +266,7 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
         scheduled_at=scheduled_at or datetime.now(timezone.utc),
         duration_minutes=booking.duration or 60,
         status=LessonStatus.scheduled,
-        location=LessonLocation.online if is_online else LessonLocation.in_person,
+        location=LessonLocation.online if is_online else LessonLocation.my_place,
         tymeslot_booking_id=booking_id,
         zoom_link=zoom_link,
         extra={"meeting_type_slug": slug, "is_trial": is_trial},
