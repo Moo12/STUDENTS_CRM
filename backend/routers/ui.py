@@ -13,7 +13,7 @@ from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import create_session_cookie, delete_session_cookie
 from backend.models.lead import CancelCharge, CancelInitiator, Channel, Lesson, LessonLocation, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, RecurringSchedule, Source, Student, StudentStatus
-from backend.services import lesson_service
+from backend.services import lesson_service, tymeslot_service
 from backend.schemas.lead import normalize_phone_e164
 from backend.services import lead_service
 
@@ -325,6 +325,47 @@ async def admin_channel_delete(channel_id: str, db: AsyncSession = Depends(get_d
     except ValueError as e:
         return RedirectResponse(url=f"/admin/channels?error={e}", status_code=303)
     return RedirectResponse(url="/admin/channels", status_code=303)
+
+
+# ── Notification settings ───────────────────────────────────────────────────────
+
+@router.get("/admin/notifications", response_class=HTMLResponse)
+async def admin_notifications_page(
+    request: Request,
+    saved: str = "",
+    db: AsyncSession = Depends(get_db),
+):
+    s = await tymeslot_service.get_settings(db)
+    await db.commit()
+    return templates.TemplateResponse("admin_notifications.html", {
+        "request": request,
+        "settings": s,
+        "defaults": {
+            "booking_confirmation_template": tymeslot_service.DEFAULT_CONFIRMATION_TEMPLATE,
+            "reminder_template": tymeslot_service.DEFAULT_REMINDER_TEMPLATE,
+            "post_trial_template": tymeslot_service.DEFAULT_POST_TRIAL_TEMPLATE,
+        },
+        "saved": saved,
+    })
+
+
+@router.post("/admin/notifications")
+async def admin_notifications_update(
+    reminder_minutes_before: int = Form(30),
+    booking_confirmation_template: str = Form(""),
+    reminder_template: str = Form(""),
+    post_trial_template: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+):
+    await tymeslot_service.update_settings(
+        db,
+        reminder_minutes_before=reminder_minutes_before,
+        booking_confirmation_template=booking_confirmation_template.strip() or None,
+        reminder_template=reminder_template.strip() or None,
+        post_trial_template=post_trial_template.strip() or None,
+    )
+    await db.commit()
+    return RedirectResponse(url="/admin/notifications?saved=1", status_code=303)
 
 
 # ── Student detail + notes ────────────────────────────────────────────────────

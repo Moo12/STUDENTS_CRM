@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}הגדרות התראות — שיעורים{% endblock %}
+
+{% block content %}
+
+<div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:1.5rem;">
+  <a href="/" style="display:flex; align-items:center; justify-content:center; width:30px; height:30px; background:var(--surface-2); border:1px solid var(--border); border-radius:8px; color:var(--text-muted); text-decoration:none; transition:all 0.15s; flex-shrink:0;"
+    onmouseover="this.style.color='var(--text)'; this.style.borderColor='var(--text-faint)'"
+    onmouseout="this.style.color='var(--text-muted)'; this.style.borderColor='var(--border)'">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+  </a>
+  <h2 style="font-size:1.125rem; font-weight:700; color:var(--text); letter-spacing:-0.02em;">הגדרות התראות</h2>
+</div>
+
+{% if saved %}
+<div style="background:color-mix(in srgb, var(--success, #22c55e) 12%, transparent); border:1px solid color-mix(in srgb, var(--success, #22c55e) 30%, transparent); border-radius:10px; padding:0.75rem 1rem; margin-bottom:1.25rem; font-size:0.875rem; color:var(--text);">
+  ההגדרות נשמרו בהצלחה ✓
+</div>
+{% endif %}
+
+<form method="post" action="/admin/notifications">
+  <div class="card" style="padding:1.25rem; display:flex; flex-direction:column; gap:1.25rem;">
+
+    <div>
+      <label class="field-label">דקות לתזכורת לפני השיעור</label>
+      <input type="number" name="reminder_minutes_before" min="1" max="1440"
+        value="{{ settings.reminder_minutes_before }}"
+        class="field" style="max-width:120px;" dir="ltr">
+      <p style="font-size:0.8rem; color:var(--text-faint); margin-top:0.35rem;">n8n שולח תזכורת WhatsApp כשהשיעור מתחיל בעוד X דקות</p>
+    </div>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin:0;">
+
+    <div>
+      <label class="field-label">הודעת אישור הזמנה</label>
+      <p style="font-size:0.8rem; color:var(--text-faint); margin-bottom:0.5rem;">נשלחת מיד לאחר קביעת שיעור דרך Tymeslot. ברירת מחדל אם ריק:</p>
+      <div style="font-size:0.8rem; color:var(--text-muted); background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:0.6rem 0.75rem; margin-bottom:0.5rem; direction:rtl; white-space:pre-wrap; font-family:inherit;">{{ defaults.booking_confirmation_template }}</div>
+      <textarea name="booking_confirmation_template" rows="3"
+        class="field" style="direction:rtl; resize:vertical;"
+        placeholder="{{ defaults.booking_confirmation_template }}">{{ settings.booking_confirmation_template or "" }}</textarea>
+      <p style="font-size:0.75rem; color:var(--text-faint); margin-top:0.35rem;">משתנים: {student_name} {lesson_date} {lesson_time} {zoom_link}</p>
+    </div>
+
+    <div>
+      <label class="field-label">הודעת תזכורת לפני שיעור</label>
+      <p style="font-size:0.8rem; color:var(--text-faint); margin-bottom:0.5rem;">נשלחת X דקות לפני השיעור. ברירת מחדל אם ריק:</p>
+      <div style="font-size:0.8rem; color:var(--text-muted); background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:0.6rem 0.75rem; margin-bottom:0.5rem; direction:rtl; white-space:pre-wrap; font-family:inherit;">{{ defaults.reminder_template }}</div>
+      <textarea name="reminder_template" rows="3"
+        class="field" style="direction:rtl; resize:vertical;"
+        placeholder="{{ defaults.reminder_template }}">{{ settings.reminder_template or "" }}</textarea>
+      <p style="font-size:0.75rem; color:var(--text-faint); margin-top:0.35rem;">משתנים: {student_name} {minutes} {zoom_link}</p>
+    </div>
+
+    <div>
+      <label class="field-label">הודעה אחרי שיעור ניסיון</label>
+      <p style="font-size:0.8rem; color:var(--text-faint); margin-bottom:0.5rem;">נשלחת לאחר סיום שיעור ניסיון. ברירת מחדל אם ריק:</p>
+      <div style="font-size:0.8rem; color:var(--text-muted); background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:0.6rem 0.75rem; margin-bottom:0.5rem; direction:rtl; white-space:pre-wrap; font-family:inherit;">{{ defaults.post_trial_template }}</div>
+      <textarea name="post_trial_template" rows="3"
+        class="field" style="direction:rtl; resize:vertical;"
+        placeholder="{{ defaults.post_trial_template }}">{{ settings.post_trial_template or "" }}</textarea>
+      <p style="font-size:0.75rem; color:var(--text-faint); margin-top:0.35rem;">משתנים: {student_name}</p>
+    </div>
+
+    <div style="display:flex; gap:0.5rem; align-items:center;">
+      <button type="submit" class="btn btn-primary btn-sm">שמור הגדרות</button>
+      <a href="/admin/notifications" class="btn btn-ghost btn-sm">איפוס</a>
+    </div>
+
+  </div>
+</form>
+
+{% endblock %}
