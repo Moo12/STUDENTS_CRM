@@ -153,7 +153,7 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
         logger.warning("tymeslot booking.created: no attendee in payload, booking_id=%s", booking_id)
         return
 
-    raw_phone = (attendee.phone or "").strip()
+    raw_phone = (attendee.resolved_phone() or "").strip()
     phone_e164 = normalize_phone_e164(raw_phone) if raw_phone else None
     attendee_email = (attendee.email or "").strip() or None
 

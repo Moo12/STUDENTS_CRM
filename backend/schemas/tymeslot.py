@@ -1,5 +1,11 @@
-from typing import Any, Optional
+from typing import Any, List, Optional
 from pydantic import BaseModel
+
+
+class TymeslotCustomFieldAnswer(BaseModel):
+    type: Optional[str] = None
+    value: Optional[str] = None
+    label: Optional[str] = None
 
 
 class TymeslotAttendee(BaseModel):
@@ -7,6 +13,15 @@ class TymeslotAttendee(BaseModel):
     email: Optional[str] = None
     phone: Optional[str] = None
     timezone: Optional[str] = None
+    custom_field_answers: Optional[List[TymeslotCustomFieldAnswer]] = None
+
+    def resolved_phone(self) -> Optional[str]:
+        if self.phone:
+            return self.phone
+        for ans in (self.custom_field_answers or []):
+            if ans.type == "phone" and ans.value:
+                return ans.value
+        return None
 
 
 class TymeslotMeetingType(BaseModel):
@@ -34,5 +49,4 @@ class TymeslotBooking(BaseModel):
 class TymeslotWebhookPayload(BaseModel):
     event: str
     booking: Optional[TymeslotBooking] = None
-    # Some versions wrap data under a "data" key
     data: Optional[dict] = None
