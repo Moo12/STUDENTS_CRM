@@ -28,8 +28,8 @@ from backend.schemas.tymeslot import (
 
 logger = logging.getLogger(__name__)
 
-TRIAL_SLUGS = {"trial-lesson-online", "trial-lesson-in-person"}
-ONLINE_SLUGS = {"trial-lesson-online", "repeated-lesson-online"}
+TRIAL_SLUGS = {"one-time-class", "single-online"}
+ONLINE_SLUGS = {"online", "single-online"}
 
 DEFAULT_CONFIRMATION_TEMPLATE = (
     "שלום {student_name}! שיעורך נקבע ל-{lesson_date} בשעה {lesson_time}."
@@ -138,7 +138,7 @@ def _extract_meeting_as_booking(payload: TymeslotWebhookPayload) -> Optional[Tym
     location_kind = m.get("location_kind", "")
     video = m.get("video") or {}
     is_online = location_kind == "online" or bool(video.get("join_url") or video.get("url"))
-    slug = "repeated-lesson-online" if is_online else "repeated-lesson-in-person"
+    slug = "online" if is_online else "in-person"
     zoom_link = video.get("join_url") or video.get("url") if isinstance(video, dict) else None
 
     return TymeslotBooking(
