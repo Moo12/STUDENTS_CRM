@@ -241,6 +241,25 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
     )
     student = result.scalar_one_or_none()
 
+    # Fallback: if no Tymeslot-sourced student, look for existing manual leads
+    # under the same parent to avoid creating duplicates.
+    if student is None:
+        all_result = await db.execute(
+            select(Student).where(Student.parent_id == parent.id)
+        )
+        existing_students = all_result.scalars().all()
+        if existing_students:
+            attendee_name_lower = (attendee.name or "").strip().lower()
+            student = next(
+                (s for s in existing_students if s.name.lower() == attendee_name_lower),
+                existing_students[0] if len(existing_students) == 1 else None,
+            )
+            if student:
+                logger.info(
+                    "tymeslot booking.created: matched existing student=%s via parent lookup. booking_id=%s",
+                    student.id, booking_id,
+                )
+
     if student is None:
         if not is_trial:
             logger.warning(
