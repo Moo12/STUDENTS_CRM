@@ -52,8 +52,8 @@
         {% for lesson in row.lessons %}
         <tr style="border-bottom:1px solid var(--border);">
           <td style="padding:0.4rem 0;">
-            {{ lesson.scheduled_at.strftime('%d/%m') }}
-            <span style="color:var(--text-muted); font-size:0.75rem;"> {{ lesson.scheduled_at.strftime('%H:%M') }}</span>
+            {{ (lesson.scheduled_at | to_ist).strftime('%d/%m') }}
+            <span style="color:var(--text-muted); font-size:0.75rem;"> {{ (lesson.scheduled_at | to_ist).strftime('%H:%M') }}</span>
           </td>
           <td style="text-align:center; padding:0.4rem 0; color:var(--text-muted);">{{ lesson.duration_minutes }}′</td>
           <td style="text-align:left; padding:0.4rem 0;">

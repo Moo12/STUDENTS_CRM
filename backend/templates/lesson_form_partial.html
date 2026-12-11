@@ -13,13 +13,13 @@
       <div>
         <label class="field-label">תאריך <span style="color:var(--accent);">*</span></label>
         <input type="date" name="scheduled_date" required
-          value="{{ lesson.scheduled_at.strftime('%Y-%m-%d') if lesson else '' }}"
+          value="{{ (lesson.scheduled_at | to_ist).strftime('%Y-%m-%d') if lesson else '' }}"
           class="field" dir="ltr">
       </div>
       <div>
         <label class="field-label">שעה <span style="color:var(--accent);">*</span></label>
         <input type="time" name="scheduled_time" required
-          value="{{ lesson.scheduled_at.strftime('%H:%M') if lesson else '' }}"
+          value="{{ (lesson.scheduled_at | to_ist).strftime('%H:%M') if lesson else '' }}"
           class="field" dir="ltr">
       </div>
     </div>

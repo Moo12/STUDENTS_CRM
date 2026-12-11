@@ -1,5 +1,6 @@
 import secrets
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -19,6 +20,18 @@ from backend.services import lead_service
 
 templates = Jinja2Templates(directory="backend/templates")
 router = APIRouter(tags=["ui"])
+
+_ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
+
+def _to_ist(dt):
+    if dt is None:
+        return dt
+    from datetime import timezone as _tz
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=_tz.utc)
+    return dt.astimezone(_ISRAEL_TZ)
+
+templates.env.filters["to_ist"] = _to_ist
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -376,7 +389,7 @@ async def student_detail(request: Request, student_id: str, db: AsyncSession = D
     detail = await lead_service.get_student_detail(db, student_id)
     if not detail:
         return RedirectResponse(url="/", status_code=303)
-    now = datetime.utcnow()
+    now = datetime.now(_ISRAEL_TZ)
     return templates.TemplateResponse("student_detail.html", {
         "request": request,
         **detail,
@@ -582,7 +595,8 @@ async def schedule_page(request: Request, month: str = "", db: AsyncSession = De
     from datetime import datetime, timedelta, date as _date
     from collections import defaultdict
 
-    today = datetime.utcnow().date()
+    from datetime import timezone as _tz
+    today = datetime.now(_ISRAEL_TZ).date()
 
     # Parse or default to current month
     try:
@@ -615,7 +629,11 @@ async def schedule_page(request: Request, month: str = "", db: AsyncSession = De
 
     grouped: dict = defaultdict(list)
     for row in rows:
-        grouped[row["lesson"].scheduled_at.date()].append(row)
+        from datetime import timezone as _tz
+        sa = row["lesson"].scheduled_at
+        if sa.tzinfo is None:
+            sa = sa.replace(tzinfo=_tz.utc)
+        grouped[sa.astimezone(_ISRAEL_TZ).date()].append(row)
 
     student_colors: dict[str, str] = {}
     for row in rows:
@@ -671,7 +689,7 @@ async def billing_page(request: Request, month: str = "", db: AsyncSession = Dep
         if not year:
             raise ValueError
     except ValueError:
-        now = datetime.utcnow()
+        now = datetime.now(_ISRAEL_TZ)
         year, m = now.year, now.month
 
     billing_rows = await lesson_service.get_billing_for_month(db, year, m)
