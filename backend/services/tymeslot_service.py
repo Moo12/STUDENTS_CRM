@@ -70,7 +70,8 @@ async def _get_or_create_parent(
 
 
 async def _get_or_create_student(
-    db: AsyncSession, parent: Parent, source: Source, name: str, is_online: bool
+    db: AsyncSession, parent: Parent, source: Source, name: str, is_online: bool,
+    email: Optional[str] = None,
 ) -> Student:
     result = await db.execute(
         select(Student).where(
@@ -89,10 +90,14 @@ async def _get_or_create_student(
             grade="unknown",
             lesson_type=LessonType.online if is_online else LessonType.in_person,
             status=StudentStatus.trial_lesson,
+            email=email,
             custom_metadata={},
         )
         db.add(student)
         await db.flush()
+    else:
+        if email and not student.email:
+            student.email = email
     return student
 
 
@@ -150,12 +155,33 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
 
     raw_phone = (attendee.phone or "").strip()
     phone_e164 = normalize_phone_e164(raw_phone) if raw_phone else None
+    attendee_email = (attendee.email or "").strip() or None
+
     if not phone_e164:
-        logger.warning(
-            "tymeslot booking.created: attendee has no phone, cannot create lead. booking_id=%s email=%s",
-            booking_id, attendee.email,
-        )
-        return
+        # Email fallback: try to find existing parent by email
+        if attendee_email:
+            email_result = await db.execute(
+                select(Parent).where(Parent.email == attendee_email)
+            )
+            parent_by_email = email_result.scalar_one_or_none()
+            if parent_by_email:
+                logger.info(
+                    "tymeslot booking.created: no phone, matched parent by email. booking_id=%s email=%s",
+                    booking_id, attendee_email,
+                )
+                phone_e164 = parent_by_email.phone_e164
+            else:
+                logger.warning(
+                    "tymeslot booking.created: no phone and no matching parent email, cannot create lead. booking_id=%s email=%s",
+                    booking_id, attendee_email,
+                )
+                return
+        else:
+            logger.warning(
+                "tymeslot booking.created: no phone and no email, cannot create lead. booking_id=%s",
+                booking_id,
+            )
+            return
 
     slug = _meeting_type_slug(booking)
     is_trial = slug in TRIAL_SLUGS
@@ -163,7 +189,7 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
     zoom_link = _zoom_link(booking)
 
     source = await _get_or_create_tymeslot_source(db)
-    parent = await _get_or_create_parent(db, attendee.name or "Unknown", phone_e164, attendee.email)
+    parent = await _get_or_create_parent(db, attendee.name or "Unknown", phone_e164, attendee_email)
 
     result = await db.execute(
         select(Student).where(
@@ -179,7 +205,7 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
                 "tymeslot booking.created: no existing student for repeated lesson, creating. booking_id=%s",
                 booking_id,
             )
-        student = await _get_or_create_student(db, parent, source, attendee.name or "Unknown", is_online)
+        student = await _get_or_create_student(db, parent, source, attendee.name or "Unknown", is_online, email=attendee_email)
 
     if is_trial:
         student.status = StudentStatus.trial_lesson
