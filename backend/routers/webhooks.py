@@ -92,6 +92,11 @@ async def tymeslot_webhook(
         "booking.cancelled": tymeslot_service.handle_booking_cancelled,
         "booking.canceled": tymeslot_service.handle_booking_cancelled,
         "booking.rescheduled": tymeslot_service.handle_booking_rescheduled,
+        # Dashboard-created meetings use meeting.* events
+        "meeting.created": tymeslot_service.handle_meeting_created,
+        "meeting.cancelled": tymeslot_service.handle_booking_cancelled,
+        "meeting.canceled": tymeslot_service.handle_booking_cancelled,
+        "meeting.rescheduled": tymeslot_service.handle_booking_rescheduled,
     }
 
     handler = handlers.get(payload.event)

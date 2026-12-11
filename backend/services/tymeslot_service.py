@@ -18,7 +18,13 @@ from backend.models.lead import (
     StudentStatus,
 )
 from backend.schemas.lead import normalize_phone_e164
-from backend.schemas.tymeslot import TymeslotBooking, TymeslotWebhookPayload
+from backend.schemas.tymeslot import (
+    TymeslotAttendee,
+    TymeslotBooking,
+    TymeslotCustomFieldAnswer,
+    TymeslotMeetingType,
+    TymeslotWebhookPayload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -104,12 +110,48 @@ async def _get_or_create_student(
 def _extract_booking(payload: TymeslotWebhookPayload) -> Optional[TymeslotBooking]:
     if payload.booking:
         return payload.booking
-    # Handle "data": {"booking": {...}} envelope
     if payload.data and isinstance(payload.data, dict):
         b = payload.data.get("booking")
         if b:
             return TymeslotBooking(**b)
     return None
+
+
+def _extract_meeting_as_booking(payload: TymeslotWebhookPayload) -> Optional[TymeslotBooking]:
+    """Convert data.meeting (dashboard-created) into TymeslotBooking shape."""
+    if not payload.data or not isinstance(payload.data, dict):
+        return None
+    m = payload.data.get("meeting")
+    if not m:
+        return None
+
+    a = m.get("attendee") or {}
+    cfa = [TymeslotCustomFieldAnswer(**x) for x in (a.get("custom_field_answers") or [])]
+    attendee = TymeslotAttendee(
+        name=a.get("name"),
+        email=a.get("email"),
+        phone=a.get("phone"),
+        timezone=a.get("timezone"),
+        custom_field_answers=cfa,
+    )
+
+    location_kind = m.get("location_kind", "")
+    video = m.get("video") or {}
+    is_online = location_kind == "online" or bool(video.get("join_url") or video.get("url"))
+    slug = "repeated-lesson-online" if is_online else "repeated-lesson-in-person"
+    zoom_link = video.get("join_url") or video.get("url") if isinstance(video, dict) else None
+
+    return TymeslotBooking(
+        id=m.get("uid") or m.get("id"),
+        uid=m.get("uid"),
+        meeting_type=TymeslotMeetingType(slug=slug),
+        attendee=attendee,
+        start_time=m.get("start_time"),
+        end_time=m.get("end_time"),
+        duration=m.get("duration"),
+        location=m.get("location"),
+        video_call_url=zoom_link,
+    )
 
 
 def _zoom_link(booking: TymeslotBooking) -> Optional[str]:
@@ -237,8 +279,18 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
     )
 
 
+async def handle_meeting_created(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
+    """Handle meeting.created (dashboard-created meetings) by adapting to booking flow."""
+    booking = _extract_meeting_as_booking(payload)
+    if not booking:
+        logger.warning("tymeslot meeting.created: could not extract meeting data")
+        return
+    adapted = TymeslotWebhookPayload(event="booking.created", booking=booking)
+    await handle_booking_created(db, adapted)
+
+
 async def handle_booking_cancelled(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
-    booking = _extract_booking(payload)
+    booking = _extract_booking(payload) or _extract_meeting_as_booking(payload)
     if not booking:
         return
 
@@ -269,7 +321,7 @@ async def handle_booking_cancelled(db: AsyncSession, payload: TymeslotWebhookPay
 
 
 async def handle_booking_rescheduled(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
-    booking = _extract_booking(payload)
+    booking = _extract_booking(payload) or _extract_meeting_as_booking(payload)
     if not booking:
         return
 
