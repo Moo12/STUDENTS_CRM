@@ -13,6 +13,7 @@ from backend.models.lead import (
     LessonStatus,
     NotificationSettings,
     Parent,
+    RecurringSchedule,
     Source,
     Student,
     StudentStatus,
@@ -375,6 +376,37 @@ async def handle_series_created(db: AsyncSession, payload: TymeslotWebhookPayloa
     if student.status not in (StudentStatus.active, StudentStatus.after_trial_lesson):
         student.status = StudentStatus.active
 
+    # Build RecurringSchedule from first session's start time (IST)
+    from zoneinfo import ZoneInfo
+    _ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
+    first_start_str = sessions[0].get("start") if sessions else None
+    recurring = None
+    if first_start_str:
+        try:
+            first_start_utc = datetime.fromisoformat(first_start_str.replace("Z", "+00:00"))
+            first_start_ist = first_start_utc.astimezone(_ISRAEL_TZ)
+            last_start_str = sessions[-1].get("start") if len(sessions) > 1 else None
+            last_start_ist = None
+            if last_start_str:
+                last_start_utc = datetime.fromisoformat(last_start_str.replace("Z", "+00:00"))
+                last_start_ist = last_start_utc.astimezone(_ISRAEL_TZ)
+            # Israeli weekday: Sun=0..Sat=6
+            weekday = (first_start_ist.weekday() + 1) % 7
+            lesson_time = first_start_ist.strftime("%H:%M")
+            recurring = RecurringSchedule(
+                student_id=student.id,
+                weekday=weekday,
+                lesson_time=lesson_time,
+                duration_minutes=duration,
+                starts_on=first_start_ist.replace(tzinfo=None),
+                ends_on=last_start_ist.replace(tzinfo=None) if last_start_ist else None,
+            )
+            db.add(recurring)
+            await db.flush()
+            logger.info("tymeslot series: recurring_schedule=%s for student=%s", recurring.id, student.id)
+        except (ValueError, AttributeError):
+            logger.warning("tymeslot series: could not create recurring schedule")
+
     for session in sessions:
         session_uid = session.get("meeting_uid")
         if not session_uid:
@@ -392,6 +424,7 @@ async def handle_series_created(db: AsyncSession, payload: TymeslotWebhookPayloa
         zoom_link = session.get("join_url")
         lesson = Lesson(
             student_id=student.id,
+            schedule_id=recurring.id if recurring else None,
             scheduled_at=scheduled_at or datetime.now(timezone.utc),
             duration_minutes=duration,
             status=LessonStatus.scheduled,
