@@ -1,7 +1,7 @@
 from datetime import date, datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.lead import CancelCharge, CancelInitiator, Lesson, LessonLocation, LessonStatus, Parent, RecurringSchedule, Student
@@ -156,11 +156,15 @@ async def delete_schedule(db: AsyncSession, schedule_id: str) -> str:
 
 
 async def get_active_schedules_for_student(db: AsyncSession, student_id: str) -> list[RecurringSchedule]:
+    today = datetime.utcnow().date()
     result = await db.execute(
         select(RecurringSchedule)
         .where(
             RecurringSchedule.student_id == student_id,
-            RecurringSchedule.ends_on.is_(None),
+            or_(
+                RecurringSchedule.ends_on.is_(None),
+                RecurringSchedule.ends_on >= today,
+            ),
         )
         .order_by(RecurringSchedule.weekday, RecurringSchedule.lesson_time)
     )
