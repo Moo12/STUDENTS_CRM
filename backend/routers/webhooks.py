@@ -92,11 +92,15 @@ async def tymeslot_webhook(
         "booking.cancelled": tymeslot_service.handle_booking_cancelled,
         "booking.canceled": tymeslot_service.handle_booking_cancelled,
         "booking.rescheduled": tymeslot_service.handle_booking_rescheduled,
-        # Dashboard-created meetings use meeting.* events
+        # Dashboard-created single meetings
         "meeting.created": tymeslot_service.handle_meeting_created,
         "meeting.cancelled": tymeslot_service.handle_booking_cancelled,
         "meeting.canceled": tymeslot_service.handle_booking_cancelled,
         "meeting.rescheduled": tymeslot_service.handle_booking_rescheduled,
+        # Dashboard-created recurring series
+        "meeting.series_created": tymeslot_service.handle_series_created,
+        "meeting.series_cancelled": tymeslot_service.handle_series_cancelled,
+        "meeting.series_canceled": tymeslot_service.handle_series_cancelled,
     }
 
     handler = handlers.get(payload.event)
