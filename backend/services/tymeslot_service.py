@@ -138,9 +138,14 @@ def _extract_meeting_as_booking(payload: TymeslotWebhookPayload) -> Optional[Tym
 
     location_kind = m.get("location_kind", "")
     video = m.get("video") or {}
-    is_online = location_kind == "online" or bool(video.get("join_url") or video.get("url"))
-    slug = "online" if is_online else "in-person"
+    is_online = location_kind in ("online", "video") or bool(isinstance(video, dict) and (video.get("join_url") or video.get("url")))
     zoom_link = video.get("join_url") or video.get("url") if isinstance(video, dict) else None
+    # Use one-time slugs when no series present so TRIAL_SLUGS detection works
+    is_one_time = not payload.data.get("series")
+    if is_one_time:
+        slug = "single-online" if is_online else "one-time-class"
+    else:
+        slug = "online" if is_online else "in-person"
 
     return TymeslotBooking(
         id=m.get("uid") or m.get("id"),
@@ -232,34 +237,50 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
     zoom_link = _zoom_link(booking)
 
     source = await _get_or_create_tymeslot_source(db)
-    parent = await _get_or_create_parent(db, attendee.name or "Unknown", phone_e164, attendee_email)
 
-    result = await db.execute(
-        select(Student).where(
-            Student.parent_id == parent.id,
-            Student.source_id == source.id,
-        )
+    # Check if any student has this phone stored directly on the student record
+    # (phone may differ from parent phone when student was entered manually)
+    student_by_phone_result = await db.execute(
+        select(Student).where(Student.phone_e164 == phone_e164)
     )
-    student = result.scalar_one_or_none()
-
-    # Fallback: if no Tymeslot-sourced student, look for existing manual leads
-    # under the same parent to avoid creating duplicates.
-    if student is None:
-        all_result = await db.execute(
-            select(Student).where(Student.parent_id == parent.id)
+    student_by_phone = student_by_phone_result.scalar_one_or_none()
+    if student_by_phone:
+        logger.info(
+            "tymeslot booking.created: matched existing student=%s via student.phone_e164. booking_id=%s",
+            student_by_phone.id, booking_id,
         )
-        existing_students = all_result.scalars().all()
-        if existing_students:
-            attendee_name_lower = (attendee.name or "").strip().lower()
-            student = next(
-                (s for s in existing_students if s.name.lower() == attendee_name_lower),
-                existing_students[0] if len(existing_students) == 1 else None,
+        parent_result = await db.execute(select(Parent).where(Parent.id == student_by_phone.parent_id))
+        parent = parent_result.scalar_one()
+        student = student_by_phone
+    else:
+        parent = await _get_or_create_parent(db, attendee.name or "Unknown", phone_e164, attendee_email)
+
+        result = await db.execute(
+            select(Student).where(
+                Student.parent_id == parent.id,
+                Student.source_id == source.id,
             )
-            if student:
-                logger.info(
-                    "tymeslot booking.created: matched existing student=%s via parent lookup. booking_id=%s",
-                    student.id, booking_id,
+        )
+        student = result.scalar_one_or_none()
+
+        # Fallback: if no Tymeslot-sourced student, look for existing manual leads
+        # under the same parent to avoid creating duplicates.
+        if student is None:
+            all_result = await db.execute(
+                select(Student).where(Student.parent_id == parent.id)
+            )
+            existing_students = all_result.scalars().all()
+            if existing_students:
+                attendee_name_lower = (attendee.name or "").strip().lower()
+                student = next(
+                    (s for s in existing_students if s.name.lower() == attendee_name_lower),
+                    existing_students[0] if len(existing_students) == 1 else None,
                 )
+                if student:
+                    logger.info(
+                        "tymeslot booking.created: matched existing student=%s via parent lookup. booking_id=%s",
+                        student.id, booking_id,
+                    )
 
     if student is None:
         if not is_trial:
@@ -269,10 +290,11 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
             )
         student = await _get_or_create_student(db, parent, source, attendee.name or "Unknown", is_online, email=attendee_email)
 
-    if is_trial:
-        student.status = StudentStatus.trial_lesson
-    elif student.status not in (StudentStatus.active, StudentStatus.after_trial_lesson):
-        student.status = StudentStatus.active
+    if student.status not in (StudentStatus.active, StudentStatus.after_trial_lesson):
+        if is_trial:
+            student.status = StudentStatus.trial_lesson
+        else:
+            student.status = StudentStatus.active
 
     scheduled_at = None
     if booking.start_time:
