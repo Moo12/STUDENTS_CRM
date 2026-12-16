@@ -3,15 +3,26 @@
 {% block content %}
 <div dir="rtl">
 
-  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem;">
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; gap:1rem; flex-wrap:wrap;">
     <div>
       <h1 style="font-size:1.3rem; font-weight:700; margin:0 0 0.25rem;">שיעורים לאישור</h1>
       <p style="font-size:0.8125rem; color:var(--text-muted); margin:0;">שיעורים שהסתיימו ומחכים לאישורך</p>
     </div>
     {% if pending %}
-    <span style="background:#fff7ed; color:#f97316; border:1px solid #fed7aa;
-                 border-radius:999px; font-size:0.8125rem; font-weight:700;
-                 padding:0.25rem 0.875rem;">{{ pending | length }} ממתינים</span>
+    <div style="display:flex; align-items:center; gap:0.625rem;">
+      <span style="background:#fff7ed; color:#f97316; border:1px solid #fed7aa;
+                   border-radius:999px; font-size:0.8125rem; font-weight:700;
+                   padding:0.25rem 0.875rem;">{{ pending | length }} ממתינים</span>
+      <form method="post" action="/approvals/approve-all"
+            onsubmit="return confirm('לאשר את כל {{ pending | length }} השיעורים?')">
+        <button type="submit"
+          style="background:#f97316; color:#fff; border:none; border-radius:9px;
+                 padding:0.4375rem 1rem; font-size:0.875rem; font-weight:700;
+                 font-family:'Heebo',sans-serif; cursor:pointer; white-space:nowrap;">
+          ✓ אשר הכל
+        </button>
+      </form>
+    </div>
     {% endif %}
   </div>
 
@@ -53,7 +64,8 @@
       </div>
   {% endif %}
 
-  <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;
+  <div data-lesson-row
+       style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;
               padding:0.5rem 0.625rem; background:var(--surface); border-radius:8px;
               border:1px solid var(--border-light); margin-bottom:0.375rem;">
     <div style="display:flex; align-items:center; gap:0.5rem 0.75rem; flex:1; flex-wrap:wrap;">
@@ -78,17 +90,18 @@
       </span>
       {% endif %}
     </div>
-    <form method="post" action="/lessons/{{ lesson.id }}/approve" style="display:inline; flex-shrink:0;">
-      <button type="submit"
-        style="background:#f97316; color:#fff; border:none; border-radius:8px;
-               padding:0.375rem 1rem; font-size:0.8125rem; font-weight:700;
-               font-family:'Heebo',sans-serif; cursor:pointer; white-space:nowrap;
-               transition:background 0.15s;"
-        onmouseover="this.style.background='#ea6c0a'"
-        onmouseout="this.style.background='#f97316'">
-        ✓ אשר
-      </button>
-    </form>
+    <button
+      hx-post="/lessons/{{ lesson.id }}/approve"
+      hx-target="closest [data-lesson-row]"
+      hx-swap="delete"
+      style="background:#f97316; color:#fff; border:none; border-radius:8px;
+             padding:0.375rem 1rem; font-size:0.8125rem; font-weight:700;
+             font-family:'Heebo',sans-serif; cursor:pointer; white-space:nowrap;
+             transition:background 0.15s; flex-shrink:0;"
+      onmouseover="this.style.background='#ea6c0a'"
+      onmouseout="this.style.background='#f97316'">
+      ✓ אשר
+    </button>
   </div>
 
   {% endfor %}

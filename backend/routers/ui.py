@@ -601,11 +601,24 @@ async def lesson_approve(lesson_id: str, request: Request, db: AsyncSession = De
     from fastapi.responses import Response
     lesson = await lesson_service.approve_lesson(db, lesson_id)
     if request.headers.get("HX-Request"):
-        response = Response(status_code=204)
-        response.headers["HX-Refresh"] = "true"
-        return response
+        # Return empty — HTMX will delete the target element (hx-swap="delete")
+        return Response(status_code=200, content="")
+    # From student detail: go back to student page
     referer = request.headers.get("referer", f"/leads/{lesson.student_id}")
     return RedirectResponse(url=referer, status_code=303)
+
+
+@router.post("/approvals/approve-all")
+async def approvals_approve_all(db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import update
+    from backend.models.lead import LessonStatus as _LS
+    async with db.begin():
+        await db.execute(
+            update(Lesson)
+            .where(Lesson.status == _LS.pending_approval)
+            .values(status=_LS.completed)
+        )
+    return RedirectResponse(url="/approvals", status_code=303)
 
 
 @router.get("/approvals", response_class=HTMLResponse)
