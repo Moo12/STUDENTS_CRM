@@ -115,20 +115,6 @@
       {% endif %}
     </div>
 
-    {# Single approve — type=button so it doesn't submit any parent form #}
-    <button type="button"
-      hx-post="/lessons/{{ lesson.id }}/approve"
-      hx-target="closest [data-lesson-row]"
-      hx-swap="delete"
-      @click="selected = selected.filter(id => id !== '{{ lesson.id }}')"
-      style="background:#f97316; color:#fff; border:none; border-radius:7px;
-             padding:0.3rem 0.75rem; font-size:0.8125rem; font-weight:700;
-             font-family:'Heebo',sans-serif; cursor:pointer; white-space:nowrap;
-             transition:background 0.15s; flex-shrink:0;"
-      onmouseover="this.style.background='#ea6c0a'"
-      onmouseout="this.style.background='#f97316'">
-      ✓
-    </button>
   </div>
 
   {% endfor %}
