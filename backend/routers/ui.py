@@ -608,6 +608,24 @@ async def lesson_approve(lesson_id: str, request: Request, db: AsyncSession = De
     return RedirectResponse(url=referer, status_code=303)
 
 
+@router.post("/approvals/approve-selected")
+async def approvals_approve_selected(
+    lesson_ids: list[str] = Form(default=[]),
+    db: AsyncSession = Depends(get_db),
+):
+    from sqlalchemy import update
+    from backend.models.lead import LessonStatus as _LS
+    if lesson_ids:
+        async with db.begin():
+            await db.execute(
+                update(Lesson)
+                .where(Lesson.id.in_(lesson_ids))
+                .where(Lesson.status == _LS.pending_approval)
+                .values(status=_LS.completed)
+            )
+    return RedirectResponse(url="/approvals", status_code=303)
+
+
 @router.post("/approvals/approve-all")
 async def approvals_approve_all(db: AsyncSession = Depends(get_db)):
     from sqlalchemy import update

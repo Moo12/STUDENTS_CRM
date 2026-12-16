@@ -365,7 +365,7 @@ async def get_pending_approval_lessons(db: AsyncSession) -> list[dict]:
         .join(Student, Lesson.student_id == Student.id)
         .join(Parent, Student.parent_id == Parent.id)
         .where(Lesson.status == LessonStatus.pending_approval)
-        .order_by(Lesson.scheduled_at.desc())
+        .order_by(Student.name, Lesson.scheduled_at.desc())
     )
     return [{"lesson": l, "student": s, "parent": p} for l, s, p in result.all()]
 
