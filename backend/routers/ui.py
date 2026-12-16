@@ -464,12 +464,17 @@ async def lesson_create(
     notify_whatsapp: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
-    from datetime import datetime
+    from datetime import datetime, timezone as _tz
     from sqlalchemy import select as sa_select
     from backend.models.lead import Parent as ParentModel, Student as StudentModel
     from backend.utils.whatsapp_notifier import send_lesson_confirmation
 
-    scheduled_at = datetime.fromisoformat(f"{scheduled_date}T{scheduled_time}")
+    scheduled_at = (
+        datetime.fromisoformat(f"{scheduled_date}T{scheduled_time}")
+        .replace(tzinfo=_ISRAEL_TZ)
+        .astimezone(_tz.utc)
+        .replace(tzinfo=None)
+    )
     should_notify = notify_whatsapp == "1"
 
     # Pre-fetch parent info before opening the lesson transaction
@@ -546,8 +551,13 @@ async def lesson_update(
     notify_whatsapp: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
 ):
-    from datetime import datetime
-    scheduled_at = datetime.fromisoformat(f"{scheduled_date}T{scheduled_time}")
+    from datetime import datetime, timezone as _tz
+    scheduled_at = (
+        datetime.fromisoformat(f"{scheduled_date}T{scheduled_time}")
+        .replace(tzinfo=_ISRAEL_TZ)
+        .astimezone(_tz.utc)
+        .replace(tzinfo=None)
+    )
     await lesson_service.update_lesson(
         db,
         lesson_id=lesson_id,
