@@ -108,6 +108,68 @@ async def _get_or_create_student(
     return student
 
 
+async def _resolve_student(
+    db: AsyncSession,
+    phone_e164: str,
+    attendee_name: str,
+    attendee_email: Optional[str],
+    source: Source,
+    is_online: bool,
+    is_trial: bool,
+) -> tuple[Student, Parent]:
+    """
+    Find or create a student+parent pair from a phone number, trying every
+    storage location in priority order:
+
+      1. Student.phone_e164 (phone stored directly on the student row)
+      2. Parent.phone_e164  (phone stored on the parent row)
+         → then pick the best-matching student under that parent
+      3. Create new parent + student if nothing matched
+    """
+    # 1. Direct student phone match
+    s_result = await db.execute(select(Student).where(Student.phone_e164 == phone_e164))
+    students_by_phone = s_result.scalars().all()
+    if students_by_phone:
+        name_lower = attendee_name.strip().lower()
+        # Prefer exact name match, else single result, else first
+        student = (
+            next((s for s in students_by_phone if s.name.lower() == name_lower), None)
+            or (students_by_phone[0] if len(students_by_phone) == 1 else None)
+            or students_by_phone[0]
+        )
+        parent_result = await db.execute(select(Parent).where(Parent.id == student.parent_id))
+        parent = parent_result.scalar_one()
+        logger.info("tymeslot: matched student=%s via student.phone_e164=%s", student.id, phone_e164)
+        return student, parent
+
+    # 2. Parent phone match
+    parent = await _get_or_create_parent(db, attendee_name or "Unknown", phone_e164, attendee_email)
+    name_lower = attendee_name.strip().lower()
+
+    tymeslot_result = await db.execute(
+        select(Student).where(Student.parent_id == parent.id, Student.source_id == source.id)
+    )
+    student = tymeslot_result.scalar_one_or_none()
+
+    if student is None:
+        all_result = await db.execute(select(Student).where(Student.parent_id == parent.id))
+        existing = all_result.scalars().all()
+        if existing:
+            student = (
+                next((s for s in existing if s.name.lower() == name_lower), None)
+                or (existing[0] if len(existing) == 1 else None)
+            )
+            if student:
+                logger.info("tymeslot: matched student=%s via parent.phone_e164=%s", student.id, phone_e164)
+
+    # 3. Create new student
+    if student is None:
+        student = await _get_or_create_student(db, parent, source, attendee_name or "Unknown", is_online, email=attendee_email)
+        logger.info("tymeslot: created new student=%s phone=%s", student.id, phone_e164)
+
+    return student, parent
+
+
 def _extract_booking(payload: TymeslotWebhookPayload) -> Optional[TymeslotBooking]:
     if payload.booking:
         return payload.booking
@@ -237,58 +299,9 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
     zoom_link = _zoom_link(booking)
 
     source = await _get_or_create_tymeslot_source(db)
-
-    # Check if any student has this phone stored directly on the student record
-    # (phone may differ from parent phone when student was entered manually)
-    student_by_phone_result = await db.execute(
-        select(Student).where(Student.phone_e164 == phone_e164)
+    student, parent = await _resolve_student(
+        db, phone_e164, attendee.name or "Unknown", attendee_email, source, is_online, is_trial
     )
-    student_by_phone = student_by_phone_result.scalar_one_or_none()
-    if student_by_phone:
-        logger.info(
-            "tymeslot booking.created: matched existing student=%s via student.phone_e164. booking_id=%s",
-            student_by_phone.id, booking_id,
-        )
-        parent_result = await db.execute(select(Parent).where(Parent.id == student_by_phone.parent_id))
-        parent = parent_result.scalar_one()
-        student = student_by_phone
-    else:
-        parent = await _get_or_create_parent(db, attendee.name or "Unknown", phone_e164, attendee_email)
-
-        result = await db.execute(
-            select(Student).where(
-                Student.parent_id == parent.id,
-                Student.source_id == source.id,
-            )
-        )
-        student = result.scalar_one_or_none()
-
-        # Fallback: if no Tymeslot-sourced student, look for existing manual leads
-        # under the same parent to avoid creating duplicates.
-        if student is None:
-            all_result = await db.execute(
-                select(Student).where(Student.parent_id == parent.id)
-            )
-            existing_students = all_result.scalars().all()
-            if existing_students:
-                attendee_name_lower = (attendee.name or "").strip().lower()
-                student = next(
-                    (s for s in existing_students if s.name.lower() == attendee_name_lower),
-                    existing_students[0] if len(existing_students) == 1 else None,
-                )
-                if student:
-                    logger.info(
-                        "tymeslot booking.created: matched existing student=%s via parent lookup. booking_id=%s",
-                        student.id, booking_id,
-                    )
-
-    if student is None:
-        if not is_trial:
-            logger.warning(
-                "tymeslot booking.created: no existing student for repeated lesson, creating. booking_id=%s",
-                booking_id,
-            )
-        student = await _get_or_create_student(db, parent, source, attendee.name or "Unknown", is_online, email=attendee_email)
 
     if student.status not in (StudentStatus.active, StudentStatus.after_trial_lesson):
         if is_trial:
@@ -377,23 +390,9 @@ async def handle_series_created(db: AsyncSession, payload: TymeslotWebhookPayloa
     series_id = series.get("id")
 
     source = await _get_or_create_tymeslot_source(db)
-    parent = await _get_or_create_parent(db, attendee.name or "Unknown", phone_e164, attendee_email)
-
-    tymeslot_result = await db.execute(
-        select(Student).where(Student.parent_id == parent.id, Student.source_id == source.id)
+    student, parent = await _resolve_student(
+        db, phone_e164, attendee.name or "Unknown", attendee_email, source, is_online, is_trial=False
     )
-    student = tymeslot_result.scalar_one_or_none()
-    if student is None:
-        all_result = await db.execute(select(Student).where(Student.parent_id == parent.id))
-        existing_students = all_result.scalars().all()
-        if existing_students:
-            name_lower = (attendee.name or "").strip().lower()
-            student = next(
-                (s for s in existing_students if s.name.lower() == name_lower),
-                existing_students[0] if len(existing_students) == 1 else None,
-            )
-    if student is None:
-        student = await _get_or_create_student(db, parent, source, attendee.name or "Unknown", is_online, email=attendee_email)
 
     if student.status not in (StudentStatus.active, StudentStatus.after_trial_lesson):
         student.status = StudentStatus.active

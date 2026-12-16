@@ -8,11 +8,25 @@ from backend.models.lead import LessonType
 
 
 def normalize_phone_e164(raw: str) -> str:
-    """Normalize any Israeli/international phone to strict E.164."""
-    # Strip Unicode directional/formatting marks before processing
+    """Normalize any Israeli/international phone to strict E.164.
+
+    Handles all common input patterns:
+      05X-XXXXXXX      →  +9725XXXXXXXX
+      +972-5X-XXXXXXX  →  +9725XXXXXXXX
+      00972XXXXXXXXX   →  +972XXXXXXXXX
+      +972(0)5XXXXXXX  →  +9725XXXXXXXX  (the (0) notation)
+      972XXXXXXXXX     →  +972XXXXXXXXX
+    """
+    # Strip everything except digits, spaces, dashes, parens, +
     clean = re.sub(r"[^\d\s\-\(\)\+]", "", raw)
     digits = re.sub(r"[\s\-\(\)\+]", "", clean)
+    # Strip international dialing prefix 00
     digits = re.sub(r"^00", "", digits)
+    # Handle +972(0)5X... → after stripping punctuation becomes 9720XXXXXXXXX (13 digits)
+    # Israeli numbers are 12 digits in E.164 (972 + 9 subscriber digits)
+    if re.match(r"^9720\d{9}$", digits):
+        digits = "972" + digits[4:]
+    # Israeli local format: leading 0
     if digits.startswith("0"):
         digits = "972" + digits[1:]
     return "+" + digits
