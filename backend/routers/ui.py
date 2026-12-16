@@ -33,6 +33,17 @@ def _to_ist(dt):
 
 templates.env.filters["to_ist"] = _to_ist
 
+# Inject pending_approval count into every template response
+_pending_count_cache: dict = {"count": 0, "updated_at": 0.0}
+
+async def _get_pending_count(db: AsyncSession) -> int:
+    from sqlalchemy import func as sa_func
+    from backend.models.lead import LessonStatus as _LS
+    result = await db.execute(
+        select(sa_func.count()).select_from(Lesson).where(Lesson.status == _LS.pending_approval)
+    )
+    return result.scalar() or 0
+
 
 @router.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request, error: str = ""):
@@ -75,6 +86,7 @@ async def leads_list(request: Request, status: str = "", db: AsyncSession = Depe
     rows = result.all()
 
     leads = [{"student": s, "parent": p, "source": src} for s, p, src in rows]
+    pending_count = await _get_pending_count(db)
 
     return templates.TemplateResponse(
         "leads.html",
@@ -83,6 +95,7 @@ async def leads_list(request: Request, status: str = "", db: AsyncSession = Depe
             "leads": leads,
             "active_status": status,
             "statuses": ["new", "contacted", "trial_lesson", "after_trial_lesson", "active", "inactive", "rejected"],
+            "pending_count": pending_count,
         },
     )
 
@@ -390,12 +403,14 @@ async def student_detail(request: Request, student_id: str, db: AsyncSession = D
     if not detail:
         return RedirectResponse(url="/", status_code=303)
     now = datetime.now(_ISRAEL_TZ)
+    pending_count = await _get_pending_count(db)
     return templates.TemplateResponse("student_detail.html", {
         "request": request,
         **detail,
         "now": now,
         "today": now.date(),
         "tomorrow": (now + timedelta(days=1)).date(),
+        "pending_count": pending_count,
     })
 
 
@@ -579,6 +594,31 @@ async def lesson_update(
 async def lesson_delete(lesson_id: str, db: AsyncSession = Depends(get_db)):
     student_id = await lesson_service.delete_lesson(db, lesson_id)
     return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+
+
+@router.post("/lessons/{lesson_id}/approve")
+async def lesson_approve(lesson_id: str, request: Request, db: AsyncSession = Depends(get_db)):
+    from fastapi.responses import Response
+    lesson = await lesson_service.approve_lesson(db, lesson_id)
+    if request.headers.get("HX-Request"):
+        response = Response(status_code=204)
+        response.headers["HX-Refresh"] = "true"
+        return response
+    referer = request.headers.get("referer", f"/leads/{lesson.student_id}")
+    return RedirectResponse(url=referer, status_code=303)
+
+
+@router.get("/approvals", response_class=HTMLResponse)
+async def approvals_page(request: Request, db: AsyncSession = Depends(get_db)):
+    from datetime import datetime
+    pending = await lesson_service.get_pending_approval_lessons(db)
+    now = datetime.now(_ISRAEL_TZ)
+    return templates.TemplateResponse("approvals_page.html", {
+        "request": request,
+        "pending": pending,
+        "now": now,
+        "pending_count": len(pending),
+    })
 
 
 # ── Schedule page ──────────────────────────────────────────────────────────────

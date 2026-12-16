@@ -44,10 +44,11 @@ class PaymentType(str, PyEnum):
 
 
 class LessonStatus(str, PyEnum):
-    scheduled = "scheduled"
-    completed = "completed"
-    canceled  = "canceled"
-    no_show   = "no_show"
+    scheduled         = "scheduled"
+    pending_approval  = "pending_approval"
+    completed         = "completed"
+    canceled          = "canceled"
+    no_show           = "no_show"
 
 
 class CancelInitiator(str, PyEnum):

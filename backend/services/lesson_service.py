@@ -328,6 +328,48 @@ async def get_billing_for_month(db: AsyncSession, year: int, month: int) -> list
     return list(students.values())
 
 
+PENDING_APPROVAL_GRACE_HOURS = 2
+
+
+async def auto_transition_to_pending(db: AsyncSession) -> int:
+    """Move past scheduled lessons (> grace period after end) to pending_approval."""
+    cutoff = datetime.utcnow() - timedelta(hours=PENDING_APPROVAL_GRACE_HOURS)
+    result = await db.execute(
+        select(Lesson).where(
+            Lesson.status == LessonStatus.scheduled,
+            Lesson.scheduled_at < cutoff,
+        )
+    )
+    lessons = result.scalars().all()
+    for lesson in lessons:
+        lesson.status = LessonStatus.pending_approval
+    if lessons:
+        await db.flush()
+    return len(lessons)
+
+
+async def approve_lesson(db: AsyncSession, lesson_id: str) -> Lesson:
+    async with db.begin():
+        result = await db.execute(select(Lesson).where(Lesson.id == lesson_id))
+        lesson = result.scalar_one_or_none()
+        if not lesson:
+            raise ValueError("שיעור לא נמצא")
+        lesson.status = LessonStatus.completed
+    return lesson
+
+
+async def get_pending_approval_lessons(db: AsyncSession) -> list[dict]:
+    """Return all pending_approval lessons with student+parent, newest first."""
+    result = await db.execute(
+        select(Lesson, Student, Parent)
+        .join(Student, Lesson.student_id == Student.id)
+        .join(Parent, Student.parent_id == Parent.id)
+        .where(Lesson.status == LessonStatus.pending_approval)
+        .order_by(Lesson.scheduled_at.desc())
+    )
+    return [{"lesson": l, "student": s, "parent": p} for l, s, p in result.all()]
+
+
 async def get_lessons_for_student(db: AsyncSession, student_id: str) -> list[Lesson]:
     result = await db.execute(
         select(Lesson)

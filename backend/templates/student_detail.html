@@ -7,8 +7,8 @@
 {% set status_labels = {"new": "חדש", "contacted": "עשינו פנייה", "trial_lesson": "נקבע שיעור ניסיון", "after_trial_lesson": "אחרי שיעור ניסיון", "active": "פעיל", "inactive": "לא פעיל", "rejected": "נדחה"} %}
 {% set sev_labels = {"urgent": "דחוף", "high": "גבוהה", "medium": "בינונית", "low": "נמוכה"} %}
 {% set lesson_type_labels = {"online": "אונליין", "in_person": "פרונטלי", "hybrid": "היברידי"} %}
-{% set lesson_status_labels = {"scheduled": "מתוכנן", "completed": "הושלם", "canceled": "בוטל", "no_show": "לא הגיע"} %}
-{% set lesson_status_colors = {"scheduled": "var(--accent)", "completed": "#34d399", "canceled": "var(--text-faint)", "no_show": "#f87171"} %}
+{% set lesson_status_labels = {"scheduled": "מתוכנן", "pending_approval": "ממתין לאישור", "completed": "הושלם", "canceled": "בוטל", "no_show": "לא הגיע"} %}
+{% set lesson_status_colors = {"scheduled": "var(--accent)", "pending_approval": "#f97316", "completed": "#34d399", "canceled": "var(--text-faint)", "no_show": "#f87171"} %}
 {% set wd_labels = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"] %}
 {% set location_labels = {"student_place": "אצל התלמיד", "my_place": "אצלי", "online": "אונליין"} %}
 {% set cancel_initiator_labels = {"student": "ביטל התלמיד", "parent": "ביטל ההורה", "tutor": "ביטלתי"} %}
@@ -196,6 +196,9 @@
       @click="filter='upcoming'; showMoreUpcoming=false; showPast=false">עתידיים</button>
     <button class="pill" :class="filter==='all' ? 'pill-on' : 'pill-off'"
       @click="filter='all'">הכל</button>
+    <button class="pill" :class="filter==='pending_approval' ? 'pill-on' : 'pill-off'"
+      @click="filter='pending_approval'" style="border-color:#f97316; color:#f97316;"
+      :style="filter==='pending_approval' ? '' : 'border-color:#f97316; color:#f97316;'">ממתין לאישור</button>
     <button class="pill" :class="filter==='completed' ? 'pill-on' : 'pill-off'"
       @click="filter='completed'">הושלם</button>
     <button class="pill" :class="filter==='no_show' ? 'pill-on' : 'pill-off'"
@@ -285,6 +288,14 @@
       </div>
 
       <div style="display:flex; gap:0.25rem; flex-shrink:0;">
+        {% if lesson.status.value == 'pending_approval' %}
+        <form method="post" action="/lessons/{{ lesson.id }}/approve" style="display:inline;">
+          <button type="submit" class="btn btn-sm"
+            style="background:#f97316; color:#fff; padding:0.3125rem 0.75rem; font-size:0.8125rem; border-radius:9px; font-weight:600; border:none; cursor:pointer;">
+            ✓ אשר
+          </button>
+        </form>
+        {% endif %}
         <button hx-get="/lessons/{{ lesson.id }}/edit"
           hx-target="#modal-body" hx-swap="innerHTML"
           class="btn btn-muted btn-sm">עריכה</button>

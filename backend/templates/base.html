@@ -315,6 +315,13 @@
         </a>
         <div class="nav-desktop-only" style="display:flex; align-items:center; gap:1.5rem;">
           <a href="/schedule" class="nav-link {% if request.url.path == '/schedule' %}nav-link-active{% endif %}">לוח שיעורים</a>
+          <a href="/approvals" class="nav-link {% if request.url.path == '/approvals' %}nav-link-active{% endif %}" style="position:relative;">
+            אישורים
+            {% if pending_count is defined and pending_count > 0 %}
+            <span style="position:absolute; top:-6px; left:-8px; background:#f97316; color:#fff;
+                         border-radius:999px; font-size:0.6rem; font-weight:700; padding:1px 5px; line-height:1.4;">{{ pending_count }}</span>
+            {% endif %}
+          </a>
           <a href="/billing" class="nav-link {% if request.url.path == '/billing' %}nav-link-active{% endif %}">חיובים</a>
           <a href="/admin/sources" class="nav-link {% if request.url.path == '/admin/sources' %}nav-link-active{% endif %}">מקורות</a>
           <a href="/admin/channels" class="nav-link {% if request.url.path == '/admin/channels' %}nav-link-active{% endif %}">ערוצים</a>
@@ -334,6 +341,9 @@
       <div style="max-width:720px; margin:0 auto; padding:0.25rem 1.25rem 0.75rem;">
         <a href="/" class="nav-mobile-link {% if not request.url.path.startswith('/admin') %}nav-link-active{% endif %}">כל התלמידים</a>
         <a href="/schedule" class="nav-mobile-link {% if request.url.path == '/schedule' %}nav-link-active{% endif %}">לוח שיעורים</a>
+        <a href="/approvals" class="nav-mobile-link {% if request.url.path == '/approvals' %}nav-link-active{% endif %}">
+          אישורים{% if pending_count is defined and pending_count > 0 %} ({{ pending_count }}){% endif %}
+        </a>
         <a href="/billing" class="nav-mobile-link {% if request.url.path == '/billing' %}nav-link-active{% endif %}">חיובים</a>
         <a href="/admin/sources" class="nav-mobile-link {% if request.url.path == '/admin/sources' %}nav-link-active{% endif %}">מקורות</a>
         <a href="/admin/channels" class="nav-mobile-link {% if request.url.path == '/admin/channels' %}nav-link-active{% endif %}">ערוצים</a>
