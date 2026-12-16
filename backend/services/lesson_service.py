@@ -323,7 +323,7 @@ async def get_billing_for_month(db: AsyncSession, year: int, month: int) -> list
         if sid not in students:
             students[sid] = {"student": student, "parent": parent, "lessons": [], "total": 0.0}
         students[sid]["lessons"].append(lesson)
-        students[sid]["total"] += float(lesson.lesson_rate or 0)
+        students[sid]["total"] += float(lesson.lesson_rate or 0) * (lesson.duration_minutes / 60)
     return list(students.values())
 
 

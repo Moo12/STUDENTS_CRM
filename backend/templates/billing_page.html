@@ -57,7 +57,7 @@
           </td>
           <td style="text-align:center; padding:0.4rem 0; color:var(--text-muted);">{{ lesson.duration_minutes }}′</td>
           <td style="text-align:left; padding:0.4rem 0;">
-            {% if lesson.lesson_rate %}₪{{ lesson.lesson_rate | int }}{% else %}<span style="color:var(--text-muted);">—</span>{% endif %}
+            {% if lesson.lesson_rate %}₪{{ (lesson.lesson_rate * lesson.duration_minutes / 60) | int }}{% else %}<span style="color:var(--text-muted);">—</span>{% endif %}
           </td>
         </tr>
         {% endfor %}
