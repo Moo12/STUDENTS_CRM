@@ -81,14 +81,20 @@
   {% endif %}
 
   <div data-lesson-row
-       style="display:flex; align-items:center; gap:0.625rem;
+       hx-get="/lessons/{{ lesson.id }}/edit"
+       hx-target="#modal-body"
+       hx-swap="innerHTML"
+       style="display:flex; align-items:center; gap:0.625rem; cursor:pointer;
               padding:0.5rem 0.625rem; background:var(--surface); border-radius:8px;
-              border:1px solid var(--border-light); margin-bottom:0.375rem;">
+              border:1px solid var(--border-light); margin-bottom:0.375rem;"
+       onmouseover="this.style.background='var(--surface-2)'"
+       onmouseout="this.style.background='var(--surface)'">
 
-    {# Checkbox #}
+    {# Checkbox — stop click from bubbling to the row's hx-get #}
     <input type="checkbox"
       :value="'{{ lesson.id }}'"
       x-model="selected"
+      onclick="event.stopPropagation()"
       style="width:16px; height:16px; cursor:pointer; accent-color:#f97316; flex-shrink:0;">
 
     {# Details #}

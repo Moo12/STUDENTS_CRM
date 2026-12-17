@@ -241,8 +241,7 @@
       hx-get="/lessons/{{ lesson.id }}/edit"
       hx-target="#modal-body"
       hx-swap="innerHTML"
-      hx-trigger="dblclick"
-      title="לחץ פעמיים לעריכה"
+      hx-trigger="click"
       style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;
              padding:0.625rem 0.75rem; background:var(--surface-2); border-radius:9px;
              border:1px solid var(--border-light); cursor:pointer;"
@@ -287,7 +286,7 @@
         {% endif %}
       </div>
 
-      <div style="display:flex; gap:0.25rem; flex-shrink:0;">
+      <div style="display:flex; gap:0.25rem; flex-shrink:0;" onclick="event.stopPropagation()">
         {% if lesson.status.value == 'pending_approval' %}
         <form method="post" action="/lessons/{{ lesson.id }}/approve" style="display:inline;">
           <button type="submit" class="btn btn-sm"
