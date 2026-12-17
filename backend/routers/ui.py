@@ -556,6 +556,7 @@ async def lesson_edit_form(request: Request, lesson_id: str, db: AsyncSession = 
 
 @router.post("/lessons/{lesson_id}")
 async def lesson_update(
+    request: Request,
     lesson_id: str,
     student_id: str = Form(...),
     scheduled_date: str = Form(...),
@@ -592,7 +593,8 @@ async def lesson_update(
         cancel_reason=cancel_reason,
         notify_whatsapp=notify_whatsapp == "1",
     )
-    return RedirectResponse(url=f"/leads/{student_id}", status_code=303)
+    redirect_to = request.headers.get("referer") or f"/leads/{student_id}"
+    return RedirectResponse(url=redirect_to, status_code=303)
 
 
 @router.post("/lessons/{lesson_id}/delete")
