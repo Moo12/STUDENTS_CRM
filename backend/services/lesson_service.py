@@ -150,7 +150,8 @@ async def delete_schedule(db: AsyncSession, schedule_id: str) -> str:
         for lesson in future_result.scalars():
             await db.delete(lesson)
 
-        schedule.ends_on = datetime(today.year, today.month, today.day)
+        yesterday = today - timedelta(days=1)
+        schedule.ends_on = datetime(yesterday.year, yesterday.month, yesterday.day)
 
     return student_id
 

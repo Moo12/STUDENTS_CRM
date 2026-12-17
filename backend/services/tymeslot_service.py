@@ -1,6 +1,6 @@
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import select
@@ -468,20 +468,36 @@ async def handle_series_cancelled(db: AsyncSession, payload: TymeslotWebhookPayl
     series = payload.data.get("series") or {}
     sessions = series.get("sessions") or []
     cancelled_count = 0
+    schedule_ids: set[str] = set()
     for session in sessions:
         session_uid = session.get("meeting_uid")
         if not session_uid:
             continue
         result = await db.execute(select(Lesson).where(Lesson.tymeslot_booking_id == session_uid))
         lesson = result.scalar_one_or_none()
-        if lesson and lesson.status != LessonStatus.canceled:
-            lesson.status = LessonStatus.canceled
-            lesson.cancel_initiator = CancelInitiator.student
-            await db.flush()
-            cancelled_count += 1
-            logger.info("tymeslot series cancelled: lesson=%s session=%s", lesson.id, session_uid)
+        if lesson:
+            if lesson.status != LessonStatus.canceled:
+                lesson.status = LessonStatus.canceled
+                lesson.cancel_initiator = CancelInitiator.student
+                await db.flush()
+                cancelled_count += 1
+                logger.info("tymeslot series cancelled: lesson=%s session=%s", lesson.id, session_uid)
+            if lesson.schedule_id:
+                schedule_ids.add(lesson.schedule_id)
     if not cancelled_count:
         logger.warning("tymeslot series cancelled: no lessons found for series_id=%s", series.get("id"))
+    if schedule_ids:
+        yesterday = datetime.now(timezone.utc).date() - timedelta(days=1)
+        ends = datetime(yesterday.year, yesterday.month, yesterday.day)
+        for schedule_id in schedule_ids:
+            sched_result = await db.execute(
+                select(RecurringSchedule).where(RecurringSchedule.id == schedule_id)
+            )
+            schedule = sched_result.scalar_one_or_none()
+            if schedule and schedule.ends_on is None:
+                schedule.ends_on = ends
+                await db.flush()
+                logger.info("tymeslot series cancelled: soft-ended schedule=%s", schedule_id)
 
 
 async def handle_booking_cancelled(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
