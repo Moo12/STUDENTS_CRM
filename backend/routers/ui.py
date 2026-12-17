@@ -33,8 +33,10 @@ def _to_ist(dt):
 
 templates.env.filters["to_ist"] = _to_ist
 
-# Inject pending_approval count into every template response
+import time as _time
+
 _pending_count_cache: dict = {"count": 0, "updated_at": 0.0}
+templates.env.globals["get_pending_count"] = lambda: _pending_count_cache["count"]
 
 async def _get_pending_count(db: AsyncSession) -> int:
     from sqlalchemy import func as sa_func
@@ -42,7 +44,10 @@ async def _get_pending_count(db: AsyncSession) -> int:
     result = await db.execute(
         select(sa_func.count()).select_from(Lesson).where(Lesson.status == _LS.pending_approval)
     )
-    return result.scalar() or 0
+    count = result.scalar() or 0
+    _pending_count_cache["count"] = count
+    _pending_count_cache["updated_at"] = _time.monotonic()
+    return count
 
 
 @router.get("/login", response_class=HTMLResponse)
