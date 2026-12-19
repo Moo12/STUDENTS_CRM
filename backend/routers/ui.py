@@ -15,7 +15,7 @@ from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import create_session_cookie, delete_session_cookie
 from backend.models.lead import CancelCharge, CancelInitiator, Channel, Lesson, LessonLocation, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, RecurringSchedule, Source, Student, StudentStatus
-from backend.services import lesson_service, tymeslot_service
+from backend.services import lesson_service, tymeslot_service, settings_service
 from backend.schemas.lead import normalize_phone_e164
 from backend.services import lead_service
 
@@ -99,6 +99,7 @@ async def leads_list(request: Request, db: AsyncSession = Depends(get_db)):
         )
         total += 1
     pending_count = await _get_pending_count(db)
+    kbn_vis = await settings_service.get_kbn_vis(db)
     return templates.TemplateResponse(
         "leads.html",
         {
@@ -107,8 +108,18 @@ async def leads_list(request: Request, db: AsyncSession = Depends(get_db)):
             "statuses": statuses,
             "total_leads": total,
             "pending_count": pending_count,
+            "initial_vis": kbn_vis,
         },
     )
+
+
+@router.post("/settings/kbn-filter", response_class=HTMLResponse)
+async def save_kbn_filter(request: Request, db: AsyncSession = Depends(get_db)):
+    body = await request.json()
+    vis = body.get("vis", [])
+    if isinstance(vis, list):
+        await settings_service.set_kbn_vis(db, vis)
+    return HTMLResponse(status_code=204)
 
 
 # ── Lead CRUD ─────────────────────────────────────────────────────────────────

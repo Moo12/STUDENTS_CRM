@@ -281,6 +281,16 @@ class WhatsAppMessage(Base):
     parent: Mapped["Parent"] = relationship("Parent")
 
 
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[str] = mapped_column(String, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class NotificationSettings(Base):
     __tablename__ = "notification_settings"
 

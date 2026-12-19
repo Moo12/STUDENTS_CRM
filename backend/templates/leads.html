@@ -24,12 +24,13 @@
 
 {% block main %}
 <main class="page-anim" style="position:relative; z-index:1; overflow:hidden;">
+<script>window.__kbnVis = {{ initial_vis | tojson }};</script>
 
 <div
   x-data="{
     q: '',
     filterOpen: false,
-    vis: JSON.parse(localStorage.getItem('kbn_vis') || JSON.stringify(['new','contacted','trial_lesson','after_trial_lesson','active','inactive','rejected'])),
+    vis: window.__kbnVis,
     get visCount() { return this.vis.length; },
     toggle(s) {
       if (this.vis.includes(s)) {
@@ -37,7 +38,11 @@
       } else {
         this.vis = [...this.vis, s];
       }
-      localStorage.setItem('kbn_vis', JSON.stringify(this.vis));
+      fetch('/settings/kbn-filter', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({vis: this.vis})
+      });
     },
     isVisible(s) { return this.vis.includes(s); }
   }"
