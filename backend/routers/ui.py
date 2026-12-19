@@ -1,4 +1,5 @@
 import secrets
+from datetime import datetime
 from typing import Optional
 from zoneinfo import ZoneInfo
 
@@ -76,30 +77,35 @@ async def logout():
 
 
 @router.get("/", response_class=HTMLResponse)
-async def leads_list(request: Request, status: str = "", db: AsyncSession = Depends(get_db)):
+async def leads_list(request: Request, db: AsyncSession = Depends(get_db)):
+    statuses = ["new", "contacted", "trial_lesson", "after_trial_lesson", "active", "inactive", "rejected"]
     query = (
         select(Student, Parent, Source)
         .join(Parent)
         .join(Source)
         .options(selectinload(Student.channel))
-    )
-    if status and status in [s.value for s in StudentStatus]:
-        query = query.where(Student.status == status)
-    query = query.order_by(Student.created_at.desc())
-
+    ).order_by(Student.created_at.desc())
     result = await db.execute(query)
     rows = result.all()
-
-    leads = [{"student": s, "parent": p, "source": src} for s, p, src in rows]
+    today = datetime.utcnow().date()
+    leads_by_status: dict[str, list] = {s: [] for s in statuses}
+    total = 0
+    for student, parent, source in rows:
+        created = student.created_at
+        created_date = created.date() if hasattr(created, "date") else created
+        days_ago = (today - created_date).days
+        leads_by_status[student.status.value].append(
+            {"student": student, "parent": parent, "source": source, "days_ago": days_ago}
+        )
+        total += 1
     pending_count = await _get_pending_count(db)
-
     return templates.TemplateResponse(
         "leads.html",
         {
             "request": request,
-            "leads": leads,
-            "active_status": status,
-            "statuses": ["new", "contacted", "trial_lesson", "after_trial_lesson", "active", "inactive", "rejected"],
+            "leads_by_status": leads_by_status,
+            "statuses": statuses,
+            "total_leads": total,
             "pending_count": pending_count,
         },
     )
