@@ -64,3 +64,4 @@ class GcalWebhookPayload(BaseModel):
     location: Literal["online", "in_person"] = "in_person"
     gcal_event_id: Optional[str] = None
     zoom_url: Optional[str] = None
+    attendee_email: Optional[str] = None

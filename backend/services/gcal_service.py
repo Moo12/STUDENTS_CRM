@@ -9,6 +9,7 @@ from backend.models.lead import (
     Lesson,
     LessonLocation,
     LessonStatus,
+    Parent,
     Source,
     Student,
     StudentStatus,
@@ -70,6 +71,20 @@ async def _find_lesson_by_phone_and_time(
     return result.scalar_one_or_none()
 
 
+async def _find_student_by_email(db: AsyncSession, email: str) -> Student | None:
+    """Look up an existing student by attendee email (checks both Student.email and Parent.email)."""
+    result = await db.execute(select(Student).where(Student.email == email))
+    student = result.scalar_one_or_none()
+    if student:
+        return student
+    result = await db.execute(
+        select(Student)
+        .join(Parent, Student.parent_id == Parent.id)
+        .where(Parent.email == email)
+    )
+    return result.scalars().first()
+
+
 async def handle_gcal_event(db: AsyncSession, payload: GcalWebhookPayload) -> None:
     if payload.event_type == "reschedule":
         await _handle_gcal_reschedule(db, payload)
@@ -86,21 +101,32 @@ async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) ->
             return
 
     phone_e164 = normalize_phone_e164(payload.phone.strip()) if payload.phone else None
-    if not phone_e164:
-        logger.warning("gcal: could not normalize phone=%s", payload.phone)
-        return
 
-    is_online = payload.location == "online"
-    source = await _get_or_create_gcal_source(db)
-    student, _parent = await _resolve_student(
-        db,
-        phone_e164,
-        payload.student_name or "לא ידוע",
-        None,
-        source,
-        is_online,
-        is_trial=False,
-    )
+    student = None
+    if phone_e164:
+        is_online = payload.location == "online"
+        source = await _get_or_create_gcal_source(db)
+        student, _parent = await _resolve_student(
+            db,
+            phone_e164,
+            payload.student_name or "לא ידוע",
+            payload.attendee_email,
+            source,
+            is_online,
+            is_trial=False,
+        )
+    elif payload.attendee_email:
+        student = await _find_student_by_email(db, payload.attendee_email)
+        if student is None:
+            logger.warning(
+                "gcal: no phone and email %s not found in CRM — skipping booking event_id=%s",
+                payload.attendee_email, payload.gcal_event_id,
+            )
+            return
+        is_online = payload.location == "online"
+    else:
+        logger.warning("gcal: no phone and no email — skipping booking event_id=%s", payload.gcal_event_id)
+        return
 
     if student.status not in (StudentStatus.active, StudentStatus.after_trial_lesson):
         student.status = StudentStatus.active
@@ -141,6 +167,7 @@ async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) ->
         lesson_rate=student.lesson_rate,
         tymeslot_booking_id=payload.gcal_event_id,
         zoom_link=payload.zoom_url,
+        notes=payload.student_name,
         extra={"source": "gcal", "lesson_type": payload.lesson_type},
     )
     db.add(lesson)
