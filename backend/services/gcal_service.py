@@ -85,6 +85,23 @@ async def _find_student_by_email(db: AsyncSession, email: str) -> Student | None
     return result.scalars().first()
 
 
+async def _get_or_create_student_by_email(
+    db: AsyncSession, email: str, name: str, source: Source, is_online: bool
+) -> Student:
+    """Find or create a student from an attendee email with no phone.
+
+    Uses 'gcal:{email}' as a placeholder phone_e164 so the NOT NULL
+    constraint is satisfied without a schema migration. The tutor can
+    update the real phone later from the CRM.
+    """
+    from backend.services.tymeslot_service import _get_or_create_parent, _get_or_create_student
+
+    placeholder_phone = f"gcal:{email}"
+    parent = await _get_or_create_parent(db, name or email, placeholder_phone, email)
+    student = await _get_or_create_student(db, parent, source, name or email, is_online, email=email)
+    return student
+
+
 async def handle_gcal_event(db: AsyncSession, payload: GcalWebhookPayload) -> None:
     if payload.event_type == "reschedule":
         await _handle_gcal_reschedule(db, payload)
@@ -116,14 +133,24 @@ async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) ->
             is_trial=False,
         )
     elif payload.attendee_email:
+        is_online = payload.location == "online"
+        source = await _get_or_create_gcal_source(db)
         student = await _find_student_by_email(db, payload.attendee_email)
         if student is None:
-            logger.warning(
-                "gcal: no phone and email %s not found in CRM — skipping booking event_id=%s",
-                payload.attendee_email, payload.gcal_event_id,
+            student = await _get_or_create_student_by_email(
+                db, payload.attendee_email,
+                payload.student_name or payload.attendee_email,
+                source, is_online,
             )
-            return
-        is_online = payload.location == "online"
+            logger.info(
+                "gcal: created email-only student=%s email=%s event_id=%s",
+                student.id, payload.attendee_email, payload.gcal_event_id,
+            )
+        else:
+            logger.info(
+                "gcal: matched student=%s by email=%s event_id=%s",
+                student.id, payload.attendee_email, payload.gcal_event_id,
+            )
     else:
         logger.warning("gcal: no phone and no email — skipping booking event_id=%s", payload.gcal_event_id)
         return
