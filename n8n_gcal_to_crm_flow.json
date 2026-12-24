@@ -1,0 +1,161 @@
+{
+  "name": "Google Calendar → CRM Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "title-filter",
+              "leftValue": "={{ $json.summary }}",
+              "rightValue": "שיעור",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        16
+      ],
+      "id": "f5e8ccbb-bd77-45bb-84c2-a0edfc9a2a23",
+      "name": "Title starts with שיעור"
+    },
+    {
+      "parameters": {
+        "jsCode": "const PHONE_RE = /(\\+?(?:972|0)[5]\\d[\\s-]?\\d{3}[\\s-]?\\d{4})/;\n\nconst event = $json;\nconst title       = event.summary     || '';\nconst description = event.description || '';\n\nconst phoneMatch = PHONE_RE.exec(description);\nif (!phoneMatch) return [];\n\nconst rawPhone = phoneMatch[1].replace(/[\\s-]/g, '');\n\nfunction nameFromTitle(t) {\n  if (t.indexOf(' - ') !== -1) return t.split(' - ').pop().trim();\n  if (t.indexOf(' with ') !== -1) return t.split(' with ').pop().trim();\n  return null;\n}\n\nconst lesson_type = description.indexOf('קבוע') !== -1 ? 'recurring' : 'single';\n\nconst location      = event.location || '';\nconst confData      = event.conferenceData || {};\nconst entryPoints   = confData.entryPoints || [];\nconst videoEntry    = entryPoints.find(function(e) { return e.entryPointType === 'video'; })\n                      || entryPoints[0] || {};\nconst conferenceUrl = videoEntry.uri || '';\nconst isOnline      = !!conferenceUrl\n  || location.indexOf('http') === 0\n  || location.toLowerCase().indexOf('zoom') !== -1\n  || location.toLowerCase().indexOf('meet.google') !== -1;\n\nconst startRaw = ((event.start) || {}).dateTime || ((event.start) || {}).date;\nconst endRaw   = ((event.end)   || {}).dateTime || ((event.end)   || {}).date;\nlet duration = 60;\nif (startRaw && endRaw) {\n  const diff = new Date(endRaw).getTime() - new Date(startRaw).getTime();\n  if (diff > 0) duration = Math.round(diff / 60000);\n}\n\nconst startUtc = startRaw ? new Date(startRaw).toISOString() : null;\n\nreturn [{\n  json: {\n    phone:         rawPhone,\n    student_name:  nameFromTitle(title),\n    start_time:    startUtc,\n    duration:      duration,\n    lesson_type:   lesson_type,\n    location:      isOnline ? 'online' : 'in_person',\n    gcal_event_id: event.id,\n    zoom_url:      conferenceUrl || null,\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "74eb002f-c9ec-493e-bfc5-a52c31524ed3",
+      "name": "Build CRM Payload"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://tutor-crm:8000/api/webhooks/gcal",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-gcal-secret",
+              "value": "gcal_qRw6hJTmWI7g3m9FBtiqzOYH3MOkEwD5"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "4f23e6c0-b92b-4a90-9004-c86f35dc2b8b",
+      "name": "Send to CRM"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "calendarId": {
+          "__rl": true,
+          "value": "moosesm@gmail.com",
+          "mode": "list",
+          "cachedResultName": "המנהלות ואני"
+        },
+        "triggerOn": "eventCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTrigger",
+      "typeVersion": 1,
+      "position": [
+        -464,
+        16
+      ],
+      "id": "7814e4ba-63d5-43df-a847-3234b0499e2f",
+      "name": "Google Calendar Trigger",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "85u6EV3onSAGbGXm",
+          "name": "Google Calendar account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Title starts with שיעור": {
+      "main": [
+        [
+          {
+            "node": "Build CRM Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transform to CRM Payload": {
+      "main": [
+        [
+          {
+            "node": "Send to CRM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar Trigger": {
+      "main": [
+        [
+          {
+            "node": "Title starts with שיעור",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "cb5ec95f-7c2f-4eb1-a150-3178b7e0be3a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "056e3fd7253eb15c9319d66e553c7044c338261587a88b2e2c3c734f3153b1ac"
+  },
+  "nodeGroups": [],
+  "id": "Q8bqPeFFCp5UAoq6",
+  "tags": []
+}

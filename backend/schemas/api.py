@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict
 
@@ -51,3 +51,14 @@ class WhatsAppIngest(BaseModel):
 class WhatsAppLogResponse(BaseModel):
     status: str
     message_id: str
+
+
+class GcalWebhookPayload(BaseModel):
+    phone: str
+    student_name: Optional[str] = None
+    start_time: str
+    duration: int = 60
+    lesson_type: Literal["single", "recurring"] = "single"
+    location: Literal["online", "in_person"] = "in_person"
+    gcal_event_id: Optional[str] = None
+    zoom_url: Optional[str] = None

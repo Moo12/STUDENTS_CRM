@@ -7,10 +7,10 @@ from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import verify_webhook_secret
 from backend.models.lead import MessageDirection
-from backend.schemas.api import WhatsAppIngest, WhatsAppLogResponse
+from backend.schemas.api import GcalWebhookPayload, WhatsAppIngest, WhatsAppLogResponse
 from backend.schemas.lead import IngestEnvelope, LeadResponse
 from backend.schemas.tymeslot import TymeslotWebhookPayload
-from backend.services import lead_service, tymeslot_service, whatsapp_service
+from backend.services import gcal_service, lead_service, tymeslot_service, whatsapp_service
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/webhooks", tags=["webhooks"])
@@ -113,6 +113,31 @@ async def tymeslot_webhook(
         await db.commit()
     except Exception:
         logger.exception("tymeslot: error handling event=%s", payload.event)
+        await db.rollback()
+        raise HTTPException(status_code=500, detail="Internal error")
+
+    return {"status": "ok"}
+
+
+@router.post("/gcal")
+async def gcal_webhook(
+    payload: GcalWebhookPayload,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    if settings.gcal_webhook_secret:
+        import secrets as _secrets
+        token = request.headers.get("x-gcal-secret", "")
+        if not _secrets.compare_digest(token, settings.gcal_webhook_secret):
+            raise HTTPException(status_code=401, detail="Invalid GCal webhook secret")
+
+    logger.info("gcal webhook received: event_id=%s phone=%s", payload.gcal_event_id, payload.phone)
+
+    try:
+        await gcal_service.handle_gcal_event(db, payload)
+        await db.commit()
+    except Exception:
+        logger.exception("gcal: error handling event_id=%s", payload.gcal_event_id)
         await db.rollback()
         raise HTTPException(status_code=500, detail="Internal error")
 
