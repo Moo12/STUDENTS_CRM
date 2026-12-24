@@ -1,0 +1,160 @@
+{
+  "name": "Tymeslot Booking Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "booking-created-check",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "meeting.series_requested",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "8c025c29-2bf9-4498-8b52-f18d9ee596c2",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "meeting.requested",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "657041e1-6888-4b88-86a3-e25bcd5ed4ec",
+      "name": "Is Booking Created"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body;\nconst event = body.event || '';\n\n// Real Tymeslot payload: body.data.meeting\nconst data = body.data || {};\nconst meeting = data.meeting || {};\nconst attendee = meeting.attendee || {};\n\n// Phone: prefer attendee.phone, fall back to custom_field_answers\nlet studentPhone = attendee.phone || '';\nif (!studentPhone) {\n  const cfAnswers = attendee.custom_field_answers || [];\n  const pf = cfAnswers.find(function(a) { return a.type === 'phone'; });\n  if (pf) { studentPhone = pf.value || ''; }\n}\n\n// Date/time\nconst bookingStartTime = meeting.start_time ? new Date(meeting.start_time) : null;\nlet dateStr = 'לא ידוע';\nlet timeStr = '';\nif (bookingStartTime && !isNaN(bookingStartTime)) {\n  dateStr = bookingStartTime.toLocaleDateString('he-IL', {\n    timeZone: 'Asia/Jerusalem', weekday: 'long', day: 'numeric', month: 'long'\n  });\n  timeStr = bookingStartTime.toLocaleTimeString('he-IL', {\n    timeZone: 'Asia/Jerusalem', hour: '2-digit', minute: '2-digit'\n  });\n}\n\n// meeting_type is a plain string in Tymeslot (e.g. 'שיעור online')\nconst meetingTypeStr = typeof meeting.meeting_type === 'string'\n  ? meeting.meeting_type\n  : ((meeting.meeting_type && meeting.meeting_type.slug) || '');\n\nconst isOnline = meetingTypeStr.indexOf('online') !== -1 || meetingTypeStr.indexOf('אונליין') !== -1;\nconst isTrial = meetingTypeStr.indexOf('trial') !== -1 || meetingTypeStr.indexOf('ניסיון') !== -1;\nconst isSeries = !!data.series || event === 'meeting.series_requested';\nconst typeStr = (isTrial ? 'ניסיון' : 'קבוע') + ' | ' + (isOnline ? 'אונליין 💻' : 'פרונטלי 🏠');\nconst studentName = attendee.name || 'לא ידוע';\n\nlet msg = '🔔 בקשת הזמנה חדשה' + (isSeries ? ' (סדרה)' : '') + '!\\n';\nmsg += '👤 ' + studentName + '\\n';\nif (studentPhone) msg += '📞 ' + studentPhone + '\\n';\nmsg += '📅 ' + dateStr + (timeStr ? ' בשעה ' + timeStr : '') + '\\n';\nmsg += '📚 ' + typeStr;\n\nconst myPhone = $env.MY_WHATSAPP_PHONE;\nif (!myPhone) throw new Error('MY_WHATSAPP_PHONE not set in n8n environment variables');\n\nreturn [{ json: { phone: myPhone, message: msg } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "b8319bc0-a79a-4c7d-a9f9-8efbbb751679",
+      "name": "Prepare WhatsApp Message"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://evolution-api:8080/message/sendText/tutor-crm",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "956dc7c5a0e2e45cac8d60482aee8d14d7ce40a64e1ea2291018af7ad6ea3905"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\"number\": String($json.phone), \"text\": $json.message}) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "ef4112fe-e131-492f-bc06-496f3537fa71",
+      "name": "Send WhatsApp"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "562af94b-8344-40d2-9c93-0e0f65d11829",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -288,
+        48
+      ],
+      "id": "70b00054-2eb5-4ac8-a10f-fb74eab9e50e",
+      "name": "Webhook",
+      "webhookId": "562af94b-8344-40d2-9c93-0e0f65d11829",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "5pVQnjGnEICrECOs",
+          "name": "timeslot auth"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Is Booking Created": {
+      "main": [
+        [
+          {
+            "node": "Prepare WhatsApp Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare WhatsApp Message": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Is Booking Created",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "abdb6bf0-2ca2-4f97-ae70-4793c20cdef8",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "056e3fd7253eb15c9319d66e553c7044c338261587a88b2e2c3c734f3153b1ac"
+  },
+  "nodeGroups": [],
+  "id": "nIYTu9vIMJzvuojK",
+  "tags": []
+}

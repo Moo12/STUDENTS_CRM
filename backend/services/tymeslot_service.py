@@ -1,7 +1,9 @@
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,6 +33,16 @@ logger = logging.getLogger(__name__)
 
 TRIAL_SLUGS = {"one-time-class", "single-online"}
 ONLINE_SLUGS = {"online", "single-online"}
+
+# Dashboard-created meetings are only processed when the title starts with this prefix.
+# Convention: title must begin with "שיעור" (e.g. "שיעור מתמטיקה - דן").
+DASHBOARD_MEETING_TITLE_PREFIX = "שיעור"
+
+# Matches Israeli mobile numbers written anywhere in a text field, with optional label.
+# Accepts: 0522574817 / +972522574817 / tel: 052-257-4817 etc.
+_PHONE_RE = re.compile(
+    r'(?:(?:tel|phone|טלפון)[:\s-]*)?((?:\+?972|0)[5]\d[\s-]?\d{3}[\s-]?\d{4})'
+)
 
 DEFAULT_CONFIRMATION_TEMPLATE = (
     "שלום {student_name}! שיעורך נקבע ל-{lesson_date} בשעה {lesson_time}."
@@ -170,6 +182,17 @@ async def _resolve_student(
     return student, parent
 
 
+def _phone_from_text(text: Optional[str]) -> Optional[str]:
+    """Extract the first Israeli mobile number from a free-text field."""
+    if not text:
+        return None
+    m = _PHONE_RE.search(text)
+    if not m:
+        return None
+    # Strip any spaces/dashes so normalize_phone_e164 handles it cleanly
+    return re.sub(r'[\s-]', '', m.group(1))
+
+
 def _extract_booking(payload: TymeslotWebhookPayload) -> Optional[TymeslotBooking]:
     if payload.booking:
         return payload.booking
@@ -190,10 +213,12 @@ def _extract_meeting_as_booking(payload: TymeslotWebhookPayload) -> Optional[Tym
 
     a = m.get("attendee") or {}
     cfa = [TymeslotCustomFieldAnswer(**x) for x in (a.get("custom_field_answers") or [])]
+    # Phone fallback: description field lets the tutor write e.g. "0522574817" or "tel: 052-257-4817"
+    phone = a.get("phone") or _phone_from_text(m.get("description")) or _phone_from_text(a.get("message"))
     attendee = TymeslotAttendee(
         name=a.get("name"),
         email=a.get("email"),
-        phone=a.get("phone"),
+        phone=phone,
         timezone=a.get("timezone"),
         custom_field_answers=cfa,
     )
@@ -237,6 +262,9 @@ def _meeting_type_slug(booking: TymeslotBooking) -> str:
     if booking.meeting_type and booking.meeting_type.slug:
         return booking.meeting_type.slug
     return ""
+
+
+_ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
 
 
 async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
@@ -336,7 +364,23 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
 
 
 async def handle_meeting_created(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
-    """Handle meeting.created (dashboard-created meetings) by adapting to booking flow."""
+    """Handle meeting.created (dashboard-created meetings) by adapting to booking flow.
+
+    Only processes meetings whose title starts with DASHBOARD_MEETING_TITLE_PREFIX ("שיעור").
+    Write the student's phone in the meeting description to enable lead matching.
+    """
+    title = ""
+    if payload.data and isinstance(payload.data, dict):
+        m = payload.data.get("meeting") or {}
+        title = (m.get("title") or m.get("summary") or "").strip()
+
+    if not title.startswith(DASHBOARD_MEETING_TITLE_PREFIX):
+        logger.info(
+            "tymeslot meeting.created: skipped — title %r does not start with %r",
+            title, DASHBOARD_MEETING_TITLE_PREFIX,
+        )
+        return
+
     booking = _extract_meeting_as_booking(payload)
     if not booking:
         logger.warning("tymeslot meeting.created: could not extract meeting data")
@@ -346,11 +390,21 @@ async def handle_meeting_created(db: AsyncSession, payload: TymeslotWebhookPaylo
 
 
 async def handle_series_created(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
-    """Handle meeting.series_created: create one lesson per session in the series."""
+    """Handle meeting.series_created: create one lesson per session in the series.
+
+    Only processes meetings whose title starts with DASHBOARD_MEETING_TITLE_PREFIX ("שיעור").
+    """
     if not payload.data or not isinstance(payload.data, dict):
         logger.warning("tymeslot meeting.series_created: no data")
         return
     m = payload.data.get("meeting")
+    title = ((m or {}).get("title") or (m or {}).get("summary") or "").strip()
+    if not title.startswith(DASHBOARD_MEETING_TITLE_PREFIX):
+        logger.info(
+            "tymeslot meeting.series_created: skipped — title %r does not start with %r",
+            title, DASHBOARD_MEETING_TITLE_PREFIX,
+        )
+        return
     series = payload.data.get("series")
     if not m or not series:
         logger.warning("tymeslot meeting.series_created: missing meeting or series data")
@@ -399,8 +453,6 @@ async def handle_series_created(db: AsyncSession, payload: TymeslotWebhookPayloa
         student.status = StudentStatus.active
 
     # Build RecurringSchedule from first session's start time (IST)
-    from zoneinfo import ZoneInfo
-    _ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
     first_start_str = sessions[0].get("start") if sessions else None
     recurring = None
     if first_start_str:
