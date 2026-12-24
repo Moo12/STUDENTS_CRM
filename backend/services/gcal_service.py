@@ -1,8 +1,8 @@
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.lead import (
@@ -80,6 +80,27 @@ async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) ->
         scheduled_at = datetime.fromisoformat(payload.start_time.replace("Z", "+00:00"))
     except (ValueError, AttributeError):
         logger.warning("gcal: could not parse start_time=%s", payload.start_time)
+
+    # Dedup against any other source (e.g. Tymeslot webhook) that may have
+    # already created a lesson for the same student within a 30-minute window.
+    if scheduled_at:
+        window = timedelta(minutes=30)
+        dup = await db.execute(
+            select(Lesson).where(
+                and_(
+                    Lesson.student_id == student.id,
+                    Lesson.scheduled_at >= scheduled_at - window,
+                    Lesson.scheduled_at <= scheduled_at + window,
+                    Lesson.status != LessonStatus.cancelled,
+                )
+            )
+        )
+        if dup.scalar_one_or_none():
+            logger.info(
+                "gcal: duplicate lesson skipped — student=%s already has lesson near %s",
+                student.id, scheduled_at,
+            )
+            return
 
     lesson = Lesson(
         student_id=student.id,
