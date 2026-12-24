@@ -54,9 +54,11 @@ class WhatsAppLogResponse(BaseModel):
 
 
 class GcalWebhookPayload(BaseModel):
-    phone: str
+    event_type: Literal["booking", "reschedule", "cancellation"] = "booking"
+    phone: Optional[str] = None
     student_name: Optional[str] = None
-    start_time: str
+    start_time: Optional[str] = None
+    old_start_time: Optional[str] = None
     duration: int = 60
     lesson_type: Literal["single", "recurring"] = "single"
     location: Literal["online", "in_person"] = "in_person"

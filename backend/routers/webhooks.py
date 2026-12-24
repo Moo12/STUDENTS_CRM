@@ -131,7 +131,7 @@ async def gcal_webhook(
         if not _secrets.compare_digest(token, settings.gcal_webhook_secret):
             raise HTTPException(status_code=401, detail="Invalid GCal webhook secret")
 
-    logger.info("gcal webhook received: event_id=%s phone=%s", payload.gcal_event_id, payload.phone)
+    logger.info("gcal webhook received: event_type=%s event_id=%s phone=%s", payload.event_type, payload.gcal_event_id, payload.phone)
 
     try:
         await gcal_service.handle_gcal_event(db, payload)
