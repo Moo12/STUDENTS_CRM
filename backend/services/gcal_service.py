@@ -91,7 +91,7 @@ async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) ->
                     Lesson.student_id == student.id,
                     Lesson.scheduled_at >= scheduled_at - window,
                     Lesson.scheduled_at <= scheduled_at + window,
-                    Lesson.status != LessonStatus.cancelled,
+                    Lesson.status != LessonStatus.canceled,
                 )
             )
         )
@@ -143,7 +143,7 @@ async def _handle_gcal_reschedule(db: AsyncSession, payload: GcalWebhookPayload)
 
     lesson.scheduled_at = new_scheduled_at
     lesson.duration_minutes = payload.duration
-    if lesson.status == LessonStatus.cancelled:
+    if lesson.status == LessonStatus.canceled:
         lesson.status = LessonStatus.scheduled
 
     await db.flush()
@@ -163,7 +163,7 @@ async def _handle_gcal_cancellation(db: AsyncSession, payload: GcalWebhookPayloa
         logger.warning("gcal: cancellation — no lesson found for event_id=%s", payload.gcal_event_id)
         return
 
-    lesson.status = LessonStatus.cancelled
+    lesson.status = LessonStatus.canceled
     await db.flush()
     logger.info(
         "gcal: cancellation lesson=%s event_id=%s",
