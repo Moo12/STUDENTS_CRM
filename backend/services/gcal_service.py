@@ -2,7 +2,7 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.lead import (
@@ -72,15 +72,18 @@ async def _find_lesson_by_phone_and_time(
 
 
 async def _find_student_by_email(db: AsyncSession, email: str) -> Student | None:
-    """Look up an existing student by attendee email (checks both Student.email and Parent.email)."""
-    result = await db.execute(select(Student).where(Student.email == email))
+    """Look up an existing student by attendee email — case-insensitive."""
+    email_lower = email.lower()
+    result = await db.execute(
+        select(Student).where(func.lower(Student.email) == email_lower)
+    )
     student = result.scalar_one_or_none()
     if student:
         return student
     result = await db.execute(
         select(Student)
         .join(Parent, Student.parent_id == Parent.id)
-        .where(Parent.email == email)
+        .where(func.lower(Parent.email) == email_lower)
     )
     return result.scalars().first()
 
