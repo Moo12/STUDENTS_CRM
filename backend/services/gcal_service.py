@@ -10,6 +10,7 @@ from backend.models.lead import (
     LessonLocation,
     LessonStatus,
     Source,
+    Student,
     StudentStatus,
 )
 from backend.schemas.api import GcalWebhookPayload
@@ -36,6 +37,35 @@ async def _get_or_create_gcal_source(db: AsyncSession) -> Source:
 async def _find_lesson_by_gcal_id(db: AsyncSession, gcal_event_id: str) -> Lesson | None:
     result = await db.execute(
         select(Lesson).where(Lesson.tymeslot_booking_id == gcal_event_id)
+    )
+    return result.scalar_one_or_none()
+
+
+async def _find_lesson_by_phone_and_time(
+    db: AsyncSession, phone: str | None, time_str: str | None
+) -> Lesson | None:
+    """Fallback lookup: find a non-cancelled lesson for a student by phone near a given time."""
+    if not phone or not time_str:
+        return None
+    phone_e164 = normalize_phone_e164(phone.strip())
+    if not phone_e164:
+        return None
+    try:
+        target = datetime.fromisoformat(time_str.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return None
+    window = timedelta(minutes=30)
+    result = await db.execute(
+        select(Lesson)
+        .join(Student, Lesson.student_id == Student.id)
+        .where(
+            and_(
+                Student.phone_e164 == phone_e164,
+                Lesson.scheduled_at >= target - window,
+                Lesson.scheduled_at <= target + window,
+                Lesson.status != LessonStatus.canceled,
+            )
+        )
     )
     return result.scalar_one_or_none()
 
@@ -128,6 +158,8 @@ async def _handle_gcal_reschedule(db: AsyncSession, payload: GcalWebhookPayload)
 
     lesson = await _find_lesson_by_gcal_id(db, payload.gcal_event_id)
     if lesson is None:
+        lesson = await _find_lesson_by_phone_and_time(db, payload.phone, payload.old_start_time)
+    if lesson is None:
         logger.warning("gcal: reschedule — no lesson found for event_id=%s", payload.gcal_event_id)
         return
 
@@ -159,6 +191,8 @@ async def _handle_gcal_cancellation(db: AsyncSession, payload: GcalWebhookPayloa
         return
 
     lesson = await _find_lesson_by_gcal_id(db, payload.gcal_event_id)
+    if lesson is None:
+        lesson = await _find_lesson_by_phone_and_time(db, payload.phone, payload.start_time)
     if lesson is None:
         logger.warning("gcal: cancellation — no lesson found for event_id=%s", payload.gcal_event_id)
         return
