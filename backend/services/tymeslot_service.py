@@ -193,6 +193,22 @@ def _phone_from_text(text: Optional[str]) -> Optional[str]:
     return re.sub(r'[\s-]', '', m.group(1))
 
 
+def _name_from_title(title: Optional[str]) -> Optional[str]:
+    """Extract student name from meeting title when attendee has no name.
+
+    Handles two patterns:
+      "שיעור online with דן כהן"  → "דן כהן"  (Tymeslot auto-title)
+      "שיעור מתמטיקה - דן כהן"   → "דן כהן"  (host manually typed)
+    """
+    if not title:
+        return None
+    if " with " in title:
+        return title.split(" with ", 1)[1].strip() or None
+    if " - " in title:
+        return title.rsplit(" - ", 1)[1].strip() or None
+    return None
+
+
 def _extract_booking(payload: TymeslotWebhookPayload) -> Optional[TymeslotBooking]:
     if payload.booking:
         return payload.booking
@@ -215,8 +231,11 @@ def _extract_meeting_as_booking(payload: TymeslotWebhookPayload) -> Optional[Tym
     cfa = [TymeslotCustomFieldAnswer(**x) for x in (a.get("custom_field_answers") or [])]
     # Phone fallback: description field lets the tutor write e.g. "0522574817" or "tel: 052-257-4817"
     phone = a.get("phone") or _phone_from_text(m.get("description")) or _phone_from_text(a.get("message"))
+    # Name fallback: extract from title when no attendee (host-created meetings without a guest)
+    title = m.get("title") or m.get("summary") or ""
+    name = a.get("name") or _name_from_title(title)
     attendee = TymeslotAttendee(
-        name=a.get("name"),
+        name=name,
         email=a.get("email"),
         phone=phone,
         timezone=a.get("timezone"),
