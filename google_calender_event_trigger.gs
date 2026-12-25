@@ -84,6 +84,23 @@ function onCalendarChange() {
       }
     } else if (!stored) {
       eventType = 'booking';
+      // If the booking was created by Tymeslot (student self-booked via link),
+      // Tymeslot will fire its own meeting.created webhook to create the CRM lesson.
+      // Store the event so we can track future reschedules/cancellations, but skip
+      // sending to CRM to avoid double-creating the lesson.
+      var extProps = event.extendedProperties || {};
+      var createdBy = (extProps.private || {}).createdBy || '';
+      if (createdBy === 'tymeslot') {
+        console.log("NEW BOOKING (Tymeslot-managed, skipping CRM — Tymeslot webhook will handle): " + eventId);
+        store[eventId] = {
+          startTime: startRaw,
+          status:    currentStatus,
+          title:     title,
+          updatedAt: new Date().toISOString()
+        };
+        storeUpdated = true;
+        return;
+      }
       console.log("NEW BOOKING: " + eventId);
     } else if (stored.startTime !== startRaw) {
       eventType = 'reschedule';
@@ -128,8 +145,6 @@ function onCalendarChange() {
       || descLower.indexOf('zoom.us') !== -1
       || descLower.indexOf('meet.google') !== -1;
 
-    console.log("Online detection: conferenceUrl='" + conferenceUrl + "' | location='" + location + "' | hasZoomInDesc=" + (descLower.indexOf('zoom.us') !== -1) + " | hasMeetInDesc=" + (descLower.indexOf('meet.google') !== -1) + " | isOnline=" + isOnline);
-    console.log("Event IDs: id=" + event.id + " | iCalUID=" + event.iCalUID + " | extendedProperties=" + JSON.stringify(event.extendedProperties) + " | source=" + JSON.stringify(event.source));
 
     var lessonType = description.indexOf('קבוע') !== -1 ? 'recurring' : 'single';
     var startUtc = startRaw ? new Date(startRaw).toISOString() : null;
