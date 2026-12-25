@@ -191,17 +191,21 @@
 
   {# Filter pills #}
   {% if lessons %}
+  {% set has_tentative = lessons | selectattr('status.value', 'equalto', 'tentative') | list | length > 0 %}
+  {% set has_pending = lessons | selectattr('status.value', 'equalto', 'pending_approval') | list | length > 0 %}
   <div style="display:flex; gap:0.375rem; flex-wrap:wrap; margin-bottom:0.75rem;">
     <button class="pill" :class="filter==='upcoming' ? 'pill-on' : 'pill-off'"
       @click="filter='upcoming'; showMoreUpcoming=false; showPast=false">עתידיים</button>
     <button class="pill" :class="filter==='all' ? 'pill-on' : 'pill-off'"
       @click="filter='all'">הכל</button>
     <button class="pill" :class="filter==='tentative' ? 'pill-on' : 'pill-off'"
-      @click="filter='tentative'" style="border-color:#a855f7; color:#a855f7;"
-      :style="filter==='tentative' ? '' : 'border-color:#a855f7; color:#a855f7;'">בהמתנה לאישור</button>
+      @click="filter='tentative'"
+      {% if has_tentative %}style="border-color:#a855f7; color:#a855f7;"
+      :style="filter==='tentative' ? '' : 'border-color:#a855f7; color:#a855f7;'"{% endif %}>בהמתנה לאישור</button>
     <button class="pill" :class="filter==='pending_approval' ? 'pill-on' : 'pill-off'"
-      @click="filter='pending_approval'" style="border-color:#f97316; color:#f97316;"
-      :style="filter==='pending_approval' ? '' : 'border-color:#f97316; color:#f97316;'">ממתין לאישור</button>
+      @click="filter='pending_approval'"
+      {% if has_pending %}style="border-color:#f97316; color:#f97316;"
+      :style="filter==='pending_approval' ? '' : 'border-color:#f97316; color:#f97316;'"{% endif %}>ממתין לאישור</button>
     <button class="pill" :class="filter==='completed' ? 'pill-on' : 'pill-off'"
       @click="filter='completed'">הושלם</button>
     <button class="pill" :class="filter==='no_show' ? 'pill-on' : 'pill-off'"

@@ -120,10 +120,11 @@ async def create_lead_manual(
     grade: str,
     subject: Optional[str],
     student_phone_e164: Optional[str],
-    address: Optional[str],
-    notes: Optional[str],
-    lesson_rate: Optional[float],
-    status: StudentStatus,
+    student_email: Optional[str] = None,
+    address: Optional[str] = None,
+    notes: Optional[str] = None,
+    lesson_rate: Optional[float] = None,
+    status: StudentStatus = StudentStatus.new,
     channel_id: Optional[str] = None,
     lesson_type: LessonType = LessonType.in_person,
 ) -> dict:
@@ -152,6 +153,7 @@ async def create_lead_manual(
             grade=grade,
             subject=subject,
             phone_e164=student_phone_e164,
+            email=student_email,
             address=address,
             notes=notes,
             lesson_rate=lesson_rate,
@@ -191,10 +193,11 @@ async def update_lead(
     grade: str,
     subject: Optional[str],
     student_phone_e164: Optional[str],
-    address: Optional[str],
-    notes: Optional[str],
-    lesson_rate: Optional[float],
-    status: StudentStatus,
+    student_email: Optional[str] = None,
+    address: Optional[str] = None,
+    notes: Optional[str] = None,
+    lesson_rate: Optional[float] = None,
+    status: StudentStatus = StudentStatus.new,
     channel_id: Optional[str] = None,
     lesson_type: LessonType = LessonType.in_person,
 ) -> None:
@@ -234,6 +237,7 @@ async def update_lead(
         student.grade = grade
         student.subject = subject
         student.phone_e164 = student_phone_e164
+        student.email = student_email
         student.address = address
         student.notes = notes
         student.lesson_rate = lesson_rate

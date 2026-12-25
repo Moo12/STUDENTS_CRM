@@ -89,6 +89,12 @@
             class="field">
         </div>
         <div>
+          <label class="field-label">אימייל תלמיד</label>
+          <input type="email" name="student_email" dir="ltr"
+            value="{{ student.email or '' if student else '' }}"
+            class="field">
+        </div>
+        <div>
           <label class="field-label">מחיר לשיעור (₪)</label>
           <input type="number" name="lesson_rate" step="1" min="0"
             value="{{ student.lesson_rate | int if student and student.lesson_rate else '' }}"
