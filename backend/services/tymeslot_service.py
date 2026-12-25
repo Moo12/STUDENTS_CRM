@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.models.lead import (
@@ -362,33 +362,6 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
             scheduled_at = datetime.fromisoformat(booking.start_time.replace("Z", "+00:00"))
         except ValueError:
             logger.warning("tymeslot: could not parse start_time=%s", booking.start_time)
-
-    # Cross-source dedup: if another webhook (e.g. gcal Apps Script) already created a
-    # lesson for this student near this time, skip creating a duplicate. Update the
-    # existing lesson's tymeslot_booking_id so future Tymeslot cancel/reschedule events
-    # can find it by the correct booking_id.
-    if scheduled_at:
-        window = timedelta(minutes=30)
-        dup_result = await db.execute(
-            select(Lesson).where(
-                and_(
-                    Lesson.student_id == student.id,
-                    Lesson.scheduled_at >= scheduled_at - window,
-                    Lesson.scheduled_at <= scheduled_at + window,
-                    Lesson.status != LessonStatus.canceled,
-                )
-            )
-        )
-        existing_lesson = dup_result.scalar_one_or_none()
-        if existing_lesson:
-            if existing_lesson.tymeslot_booking_id != booking_id:
-                existing_lesson.tymeslot_booking_id = booking_id
-                await db.flush()
-            logger.info(
-                "tymeslot: duplicate lesson skipped — student=%s already has lesson near %s",
-                student.id, scheduled_at,
-            )
-            return
 
     lesson = Lesson(
         student_id=student.id,

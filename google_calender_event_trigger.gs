@@ -118,14 +118,18 @@ function onCalendarChange() {
     var conferenceUrl = videoEntry.uri || '';
     var location = event.location || '';
     var descLower = description.toLowerCase();
+    var locationLower = location.toLowerCase();
     var isOnline = !!conferenceUrl
       || location.indexOf('http') === 0
-      || location.toLowerCase().indexOf('zoom') !== -1
-      || location.toLowerCase().indexOf('meet.google') !== -1
+      || locationLower.indexOf('zoom') !== -1
+      || locationLower.indexOf('meet.google') !== -1
+      || locationLower === 'video call'      // Tymeslot placeholder before link is generated
+      || title.toLowerCase().indexOf('online') !== -1  // Tymeslot title format: "שיעור online with ..."
       || descLower.indexOf('zoom.us') !== -1
       || descLower.indexOf('meet.google') !== -1;
 
     console.log("Online detection: conferenceUrl='" + conferenceUrl + "' | location='" + location + "' | hasZoomInDesc=" + (descLower.indexOf('zoom.us') !== -1) + " | hasMeetInDesc=" + (descLower.indexOf('meet.google') !== -1) + " | isOnline=" + isOnline);
+    console.log("Event IDs: id=" + event.id + " | iCalUID=" + event.iCalUID + " | extendedProperties=" + JSON.stringify(event.extendedProperties) + " | source=" + JSON.stringify(event.source));
 
     var lessonType = description.indexOf('קבוע') !== -1 ? 'recurring' : 'single';
     var startUtc = startRaw ? new Date(startRaw).toISOString() : null;
