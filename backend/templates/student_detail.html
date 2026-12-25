@@ -282,6 +282,11 @@
         {% if lesson.schedule_id %}
         <span style="font-size:0.75rem; color:var(--text-faint);" title="שיעור קבוע">↻</span>
         {% endif %}
+        {% if lesson.zoom_link %}
+        <a href="{{ lesson.zoom_link }}" target="_blank" rel="noopener"
+           style="font-size:0.75rem; color:var(--accent); white-space:nowrap; text-decoration:none;"
+           onclick="event.stopPropagation()">🔗 Zoom</a>
+        {% endif %}
         {% if lesson.notes %}
         <span style="font-size:0.8125rem; color:var(--text-muted); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:14rem;">
           {{ lesson.notes | truncate(55, true, '…') }}

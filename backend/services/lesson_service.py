@@ -180,6 +180,7 @@ async def create_lesson(
     status: LessonStatus = LessonStatus.scheduled,
     lesson_rate: Optional[float] = None,
     location: Optional[LessonLocation] = None,
+    zoom_link: Optional[str] = None,
     notes: Optional[str] = None,
     cancel_initiator: Optional[CancelInitiator] = None,
     cancel_charge: Optional[CancelCharge] = None,
@@ -195,6 +196,7 @@ async def create_lesson(
             status=status,
             lesson_rate=lesson_rate if lesson_rate else None,
             location=location,
+            zoom_link=zoom_link.strip() if zoom_link else None,
             notes=notes.strip() if notes else None,
             cancel_initiator=cancel_initiator if is_canceled else None,
             cancel_charge=cancel_charge if is_canceled else None,
@@ -214,6 +216,7 @@ async def update_lesson(
     status: LessonStatus = LessonStatus.scheduled,
     lesson_rate: Optional[float] = None,
     location: Optional[LessonLocation] = None,
+    zoom_link: Optional[str] = None,
     notes: Optional[str] = None,
     cancel_initiator: Optional[CancelInitiator] = None,
     cancel_charge: Optional[CancelCharge] = None,
@@ -231,6 +234,7 @@ async def update_lesson(
         lesson.status = status
         lesson.lesson_rate = lesson_rate if lesson_rate else None
         lesson.location = location
+        lesson.zoom_link = zoom_link.strip() if zoom_link else None
         lesson.notes = notes.strip() if notes else None
         lesson.cancel_initiator = cancel_initiator if is_canceled else None
         lesson.cancel_charge = cancel_charge if is_canceled else None

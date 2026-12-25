@@ -117,6 +117,15 @@
       </div>
     </div>
 
+    {# Zoom link #}
+    <div>
+      <label class="field-label">קישור Zoom</label>
+      <input type="url" name="zoom_link"
+        value="{{ lesson.zoom_link or '' if lesson else '' }}"
+        placeholder="https://zoom.us/j/..."
+        class="field" dir="ltr">
+    </div>
+
     {# Notes #}
     <div>
       <label class="field-label">סיכום / הערות</label>
