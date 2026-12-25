@@ -297,12 +297,26 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
         logger.warning("tymeslot booking.created: no booking id")
         return
 
-    # Idempotency check
-    existing = await db.execute(
+    # Idempotency check — upgrade tentative → scheduled if meeting.requested preceded this
+    existing_result = await db.execute(
         select(Lesson).where(Lesson.tymeslot_booking_id == booking_id)
     )
-    if existing.scalar_one_or_none():
-        logger.info("tymeslot booking.created: already processed booking_id=%s", booking_id)
+    existing_lesson = existing_result.scalar_one_or_none()
+    if existing_lesson:
+        if existing_lesson.status == LessonStatus.tentative:
+            slug = _meeting_type_slug(booking)
+            is_online = slug in ONLINE_SLUGS
+            existing_lesson.status = LessonStatus.scheduled
+            existing_lesson.zoom_link = _zoom_link(booking)
+            if is_online:
+                existing_lesson.location = LessonLocation.online
+            await db.flush()
+            logger.info(
+                "tymeslot booking.created: upgraded tentative lesson=%s booking_id=%s",
+                existing_lesson.id, booking_id,
+            )
+        else:
+            logger.info("tymeslot booking.created: already processed booking_id=%s", booking_id)
         return
 
     attendee = booking.attendee
@@ -378,6 +392,103 @@ async def handle_booking_created(db: AsyncSession, payload: TymeslotWebhookPaylo
     await db.flush()
     logger.info(
         "tymeslot booking.created: lesson=%s student=%s booking_id=%s",
+        lesson.id, student.id, booking_id,
+    )
+
+
+async def handle_meeting_requested(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
+    """Handle meeting.requested: student requested a booking that needs tutor approval.
+
+    Creates a tentative lesson immediately so it appears in the CRM. When the
+    tutor approves, Tymeslot fires meeting.created which upgrades it to scheduled.
+    If rejected, meeting.cancelled cancels it.
+    """
+    if not payload.data or not isinstance(payload.data, dict):
+        return
+    m = payload.data.get("meeting") or {}
+    title = (m.get("title") or m.get("summary") or "").strip()
+    if not title.startswith(DASHBOARD_MEETING_TITLE_PREFIX):
+        logger.info(
+            "tymeslot meeting.requested: skipped — title %r does not start with %r",
+            title, DASHBOARD_MEETING_TITLE_PREFIX,
+        )
+        return
+
+    booking = _extract_meeting_as_booking(payload)
+    if not booking:
+        logger.warning("tymeslot meeting.requested: could not extract meeting data")
+        return
+
+    booking_id = booking.id or booking.uid
+    if not booking_id:
+        logger.warning("tymeslot meeting.requested: no booking id")
+        return
+
+    existing = await db.execute(select(Lesson).where(Lesson.tymeslot_booking_id == booking_id))
+    if existing.scalar_one_or_none():
+        logger.info("tymeslot meeting.requested: already processed booking_id=%s", booking_id)
+        return
+
+    attendee = booking.attendee
+    if not attendee:
+        return
+
+    raw_phone = (attendee.resolved_phone() or "").strip()
+    phone_e164 = normalize_phone_e164(raw_phone) if raw_phone else None
+    attendee_email = (attendee.email or "").strip() or None
+
+    if not phone_e164:
+        if attendee_email:
+            email_result = await db.execute(select(Parent).where(Parent.email == attendee_email))
+            parent_by_email = email_result.scalar_one_or_none()
+            if parent_by_email:
+                phone_e164 = parent_by_email.phone_e164
+            else:
+                logger.warning(
+                    "tymeslot meeting.requested: no phone/email match, booking_id=%s", booking_id
+                )
+                return
+        else:
+            logger.warning("tymeslot meeting.requested: no phone, booking_id=%s", booking_id)
+            return
+
+    slug = _meeting_type_slug(booking)
+    is_trial = slug in TRIAL_SLUGS
+    is_online = slug in ONLINE_SLUGS
+
+    source = await _get_or_create_tymeslot_source(db)
+    student, _parent = await _resolve_student(
+        db, phone_e164, attendee.name or "Unknown", attendee_email, source, is_online, is_trial
+    )
+
+    if student.status not in (StudentStatus.active, StudentStatus.after_trial_lesson):
+        if is_trial:
+            student.status = StudentStatus.trial_lesson
+        else:
+            student.status = StudentStatus.active
+
+    scheduled_at = None
+    if booking.start_time:
+        try:
+            scheduled_at = datetime.fromisoformat(booking.start_time.replace("Z", "+00:00"))
+        except ValueError:
+            logger.warning("tymeslot: could not parse start_time=%s", booking.start_time)
+
+    lesson = Lesson(
+        student_id=student.id,
+        scheduled_at=scheduled_at or datetime.now(timezone.utc),
+        duration_minutes=booking.duration or 60,
+        status=LessonStatus.tentative,
+        location=LessonLocation.online if is_online else LessonLocation.student_place,
+        lesson_rate=student.lesson_rate,
+        tymeslot_booking_id=booking_id,
+        zoom_link=None,
+        extra={"meeting_type_slug": slug, "is_trial": is_trial},
+    )
+    db.add(lesson)
+    await db.flush()
+    logger.info(
+        "tymeslot meeting.requested: lesson=%s student=%s booking_id=%s (tentative)",
         lesson.id, student.id, booking_id,
     )
 

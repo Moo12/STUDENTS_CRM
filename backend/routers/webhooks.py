@@ -92,6 +92,8 @@ async def tymeslot_webhook(
         "booking.cancelled": tymeslot_service.handle_booking_cancelled,
         "booking.canceled": tymeslot_service.handle_booking_cancelled,
         "booking.rescheduled": tymeslot_service.handle_booking_rescheduled,
+        # Student booking approval flow
+        "meeting.requested": tymeslot_service.handle_meeting_requested,
         # Dashboard-created single meetings
         "meeting.created": tymeslot_service.handle_meeting_created,
         "meeting.cancelled": tymeslot_service.handle_booking_cancelled,

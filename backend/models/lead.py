@@ -44,6 +44,7 @@ class PaymentType(str, PyEnum):
 
 
 class LessonStatus(str, PyEnum):
+    tentative         = "tentative"       # booking requested, awaiting tutor approval
     scheduled         = "scheduled"
     pending_approval  = "pending_approval"
     completed         = "completed"

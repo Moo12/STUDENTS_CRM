@@ -202,7 +202,7 @@ async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) ->
         lesson_rate=student.lesson_rate,
         tymeslot_booking_id=booking_key,
         zoom_link=payload.zoom_url,
-        notes=payload.student_name,
+        notes=" | ".join(filter(None, [payload.student_name, payload.zoom_url if is_online else None])) or None,
         extra={"source": "gcal", "lesson_type": payload.lesson_type},
     )
     db.add(lesson)
