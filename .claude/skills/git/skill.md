@@ -58,6 +58,13 @@ chore(db): run alembic init and create leads migration
 docs(skills): update vps-docker-deploy with nginx config details
 ```
 
+## Committing in Nimbalyst
+
+**Never run ****`git commit`**** directly.** Always use the Nimbalyst commit widget:
+- Call `mcp__nimbalyst-mcp__developer_git_commit_proposal` with the files and message
+- The widget lets the user review and confirm before the commit happens
+- Running `git commit` directly causes `.git/index.lock` conflicts with the widget
+
 ## Before Every Push
 
 1. Confirm `.env` is not staged: `git status`

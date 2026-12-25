@@ -112,14 +112,29 @@ Docker build and compose commands can take **5–15 minutes** — far beyond the
 - For `docker compose up -d` (detached), it returns quickly — no timeout extension needed.
 - For streaming logs (`docker compose logs -f`), use `run_in_background: true` and the Monitor tool to watch output without blocking.
 
-**Preferred deploy sequence:**
-```bash
-# Step 1 — build (slow; extend timeout)
-# Bash timeout: 600000
-docker compose build
+**CRITICAL — ****`restart`**** does NOT deploy new code.**
+The Dockerfile uses `COPY` to bake code into the image. `docker compose restart` or `docker compose up -d` only restarts the existing image — it does NOT pick up `git pull` changes. You MUST rebuild:
 
-# Step 2 — start detached (fast; default timeout fine)
-docker compose up -d
+```bash
+# Wrong — code changes are ignored:
+docker compose restart tutor-crm
+
+# Correct — always use --build after a git pull:
+docker compose up -d --build tutor-crm
+```
+
+After deploying, verify the new code is actually running before testing:
+```bash
+docker exec tutor-crm grep -n "some unique string from your new code" /app/backend/services/affected_service.py
+```
+
+**Full deploy sequence (with timeout for slow build):**
+```bash
+# Step 1 — pull latest code
+git pull
+
+# Step 2 — rebuild and restart (slow; Bash timeout: 600000)
+docker compose up -d --build tutor-crm
 
 # Step 3 — tail logs in background, then Monitor
 # run_in_background: true
