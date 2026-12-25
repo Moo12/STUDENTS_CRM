@@ -63,5 +63,6 @@ class GcalWebhookPayload(BaseModel):
     lesson_type: Literal["single", "recurring"] = "single"
     location: Literal["online", "in_person"] = "in_person"
     gcal_event_id: Optional[str] = None
+    tymeslot_uid: Optional[str] = None
     zoom_url: Optional[str] = None
     attendee_email: Optional[str] = None

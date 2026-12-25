@@ -32,7 +32,8 @@ function onCalendarChange() {
     result = Calendar.Events.list('primary', {
       updatedMin: updatedMin,
       singleEvents: true,
-      showDeleted: true   // must be true to catch cancellations
+      showDeleted: true,           // must be true to catch cancellations
+      conferenceDataVersion: 1     // required to populate conferenceData
     });
   } catch (e) {
     console.log("Calendar API error: " + e.message);
@@ -116,17 +117,28 @@ function onCalendarChange() {
                      || entryPoints[0] || {};
     var conferenceUrl = videoEntry.uri || '';
     var location = event.location || '';
+    var descLower = description.toLowerCase();
     var isOnline = !!conferenceUrl
       || location.indexOf('http') === 0
       || location.toLowerCase().indexOf('zoom') !== -1
-      || location.toLowerCase().indexOf('meet.google') !== -1;
+      || location.toLowerCase().indexOf('meet.google') !== -1
+      || descLower.indexOf('zoom.us') !== -1
+      || descLower.indexOf('meet.google') !== -1;
+
+    console.log("Online detection: conferenceUrl='" + conferenceUrl + "' | location='" + location + "' | hasZoomInDesc=" + (descLower.indexOf('zoom.us') !== -1) + " | hasMeetInDesc=" + (descLower.indexOf('meet.google') !== -1) + " | isOnline=" + isOnline);
 
     var lessonType = description.indexOf('קבוע') !== -1 ? 'recurring' : 'single';
     var startUtc = startRaw ? new Date(startRaw).toISOString() : null;
 
+    // iCalUID is set by Tymeslot to "{booking-uid}@google.com" for student bookings.
+    // Stripping the suffix gives the Tymeslot booking UID, which the CRM stores as
+    // tymeslot_booking_id so the Tymeslot webhook's idempotency check prevents duplicates.
+    var tymeslotUid = event.iCalUID ? event.iCalUID.replace(/@google\.com$/, '') : null;
+
     var payload = {
       event_type:     eventType,
       gcal_event_id:  eventId,
+      tymeslot_uid:   tymeslotUid,
       phone:          phone || '',
       attendee_email: attendeeEmail || null,
       student_name:   nameFromTitle(title),

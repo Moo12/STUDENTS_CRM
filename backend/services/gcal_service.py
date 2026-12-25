@@ -115,9 +115,14 @@ async def handle_gcal_event(db: AsyncSession, payload: GcalWebhookPayload) -> No
 
 
 async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) -> None:
-    if payload.gcal_event_id:
-        if await _find_lesson_by_gcal_id(db, payload.gcal_event_id):
-            logger.info("gcal: already processed booking event_id=%s", payload.gcal_event_id)
+    # Prefer the Tymeslot booking UID (from iCalUID) as the idempotency key so the
+    # Tymeslot webhook's own check finds the same lesson and skips it, preventing
+    # double-creation when both webhooks fire for the same student booking.
+    booking_key = payload.tymeslot_uid or payload.gcal_event_id
+
+    if booking_key:
+        if await _find_lesson_by_gcal_id(db, booking_key):
+            logger.info("gcal: already processed booking key=%s", booking_key)
             return
 
     phone_e164 = normalize_phone_e164(payload.phone.strip()) if payload.phone else None
@@ -195,7 +200,7 @@ async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) ->
         status=LessonStatus.scheduled,
         location=LessonLocation.online if is_online else LessonLocation.student_place,
         lesson_rate=student.lesson_rate,
-        tymeslot_booking_id=payload.gcal_event_id,
+        tymeslot_booking_id=booking_key,
         zoom_link=payload.zoom_url,
         notes=payload.student_name,
         extra={"source": "gcal", "lesson_type": payload.lesson_type},
