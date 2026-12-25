@@ -244,8 +244,14 @@ def _extract_meeting_as_booking(payload: TymeslotWebhookPayload) -> Optional[Tym
 
     location_kind = m.get("location_kind", "")
     video = m.get("video") or {}
+    urls = m.get("urls") or {}
+    loc_str = m.get("location") or ""
     is_online = location_kind in ("online", "video") or bool(isinstance(video, dict) and (video.get("join_url") or video.get("url")))
-    zoom_link = video.get("join_url") or video.get("url") if isinstance(video, dict) else None
+    zoom_link = (
+        (video.get("join_url") or video.get("url") if isinstance(video, dict) else None)
+        or urls.get("meeting")
+        or (loc_str if loc_str.startswith("http") else None)
+    )
     # Use one-time slugs when no series present so TRIAL_SLUGS detection works
     is_one_time = not payload.data.get("series")
     if is_one_time:
