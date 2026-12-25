@@ -100,6 +100,7 @@ async def tymeslot_webhook(
         "meeting.canceled": tymeslot_service.handle_booking_cancelled,
         "meeting.rescheduled": tymeslot_service.handle_booking_rescheduled,
         # Dashboard-created recurring series
+        "meeting.series_requested": tymeslot_service.handle_series_requested,
         "meeting.series_created": tymeslot_service.handle_series_created,
         "meeting.series_cancelled": tymeslot_service.handle_series_cancelled,
         "meeting.series_canceled": tymeslot_service.handle_series_cancelled,

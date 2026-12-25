@@ -525,6 +525,100 @@ async def handle_meeting_created(db: AsyncSession, payload: TymeslotWebhookPaylo
     await handle_booking_created(db, adapted)
 
 
+async def handle_series_requested(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
+    """Handle meeting.series_requested: student requested a recurring series pending approval.
+
+    Creates tentative lessons for each session so they appear in the CRM immediately.
+    When the tutor approves, meeting.series_created upgrades them to scheduled.
+    """
+    if not payload.data or not isinstance(payload.data, dict):
+        return
+    m = payload.data.get("meeting") or {}
+    title = (m.get("title") or m.get("summary") or "").strip()
+    if not title.startswith(DASHBOARD_MEETING_TITLE_PREFIX):
+        logger.info(
+            "tymeslot meeting.series_requested: skipped — title %r does not start with %r",
+            title, DASHBOARD_MEETING_TITLE_PREFIX,
+        )
+        return
+    series = payload.data.get("series")
+    if not m or not series:
+        logger.warning("tymeslot meeting.series_requested: missing meeting or series data")
+        return
+    sessions = series.get("sessions") or []
+    if not sessions:
+        logger.warning("tymeslot meeting.series_requested: no sessions")
+        return
+
+    a = m.get("attendee") or {}
+    cfa = [TymeslotCustomFieldAnswer(**x) for x in (a.get("custom_field_answers") or [])]
+    attendee = TymeslotAttendee(
+        name=a.get("name"), email=a.get("email"), phone=a.get("phone"),
+        timezone=a.get("timezone"), custom_field_answers=cfa,
+    )
+
+    raw_phone = (attendee.resolved_phone() or "").strip()
+    phone_e164 = normalize_phone_e164(raw_phone) if raw_phone else None
+    attendee_email = (attendee.email or "").strip() or None
+
+    if not phone_e164:
+        if attendee_email:
+            email_result = await db.execute(select(Parent).where(Parent.email == attendee_email))
+            parent_by_email = email_result.scalar_one_or_none()
+            if parent_by_email:
+                phone_e164 = parent_by_email.phone_e164
+            else:
+                logger.warning("tymeslot series_requested: no phone/email match, skipping. series_id=%s", series.get("id"))
+                return
+        else:
+            logger.warning("tymeslot series_requested: no phone and no email, skipping. series_id=%s", series.get("id"))
+            return
+
+    location_kind = m.get("location_kind", "")
+    video = m.get("video") or {}
+    is_online = location_kind in ("online", "video") or bool(isinstance(video, dict) and (video.get("join_url") or video.get("url")))
+    duration = m.get("duration") or 60
+    series_id = series.get("id")
+
+    source = await _get_or_create_tymeslot_source(db)
+    student, _parent = await _resolve_student(
+        db, phone_e164, attendee.name or "Unknown", attendee_email, source, is_online, is_trial=False
+    )
+
+    if student.status not in (StudentStatus.active, StudentStatus.after_trial_lesson):
+        student.status = StudentStatus.active
+
+    for session in sessions:
+        session_uid = session.get("meeting_uid")
+        if not session_uid:
+            continue
+        existing = await db.execute(select(Lesson).where(Lesson.tymeslot_booking_id == session_uid))
+        if existing.scalar_one_or_none():
+            logger.info("tymeslot series_requested: already exists session=%s", session_uid)
+            continue
+        start_str = session.get("start")
+        scheduled_at = None
+        if start_str:
+            try:
+                scheduled_at = datetime.fromisoformat(start_str.replace("Z", "+00:00"))
+            except ValueError:
+                pass
+        lesson = Lesson(
+            student_id=student.id,
+            scheduled_at=scheduled_at or datetime.now(timezone.utc),
+            duration_minutes=duration,
+            status=LessonStatus.tentative,
+            location=LessonLocation.online if is_online else LessonLocation.student_place,
+            lesson_rate=student.lesson_rate,
+            tymeslot_booking_id=session_uid,
+            zoom_link=None,
+            extra={"is_trial": False, "series_id": series_id},
+        )
+        db.add(lesson)
+        await db.flush()
+        logger.info("tymeslot series_requested: lesson=%s session=%s (tentative)", lesson.id, session_uid)
+
+
 async def handle_series_created(db: AsyncSession, payload: TymeslotWebhookPayload) -> None:
     """Handle meeting.series_created: create one lesson per session in the series.
 
@@ -622,7 +716,16 @@ async def handle_series_created(db: AsyncSession, payload: TymeslotWebhookPayloa
         if not session_uid:
             continue
         existing = await db.execute(select(Lesson).where(Lesson.tymeslot_booking_id == session_uid))
-        if existing.scalar_one_or_none():
+        existing_lesson = existing.scalar_one_or_none()
+        if existing_lesson:
+            if existing_lesson.status == LessonStatus.tentative:
+                existing_lesson.status = LessonStatus.scheduled
+                existing_lesson.zoom_link = session.get("join_url")
+                existing_lesson.schedule_id = recurring.id if recurring else existing_lesson.schedule_id
+                if is_online:
+                    existing_lesson.location = LessonLocation.online
+                await db.flush()
+                logger.info("tymeslot series: upgraded tentative lesson=%s session=%s", existing_lesson.id, session_uid)
             continue
         start_str = session.get("start")
         scheduled_at = None
