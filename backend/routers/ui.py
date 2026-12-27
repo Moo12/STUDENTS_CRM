@@ -14,7 +14,7 @@ from sqlalchemy.orm import selectinload
 from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import create_session_cookie, delete_session_cookie
-from backend.models.lead import CancelCharge, CancelInitiator, Channel, Lesson, LessonLocation, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentType, RecurringSchedule, Source, Student, StudentStatus
+from backend.models.lead import CancelCharge, CancelInitiator, Channel, Lesson, LessonLocation, LessonStatus, LessonType, NoteKind, NoteSeverity, Parent, PaymentMethod, PaymentStatus, PaymentType, RecurringSchedule, Source, Student, StudentStatus
 from backend.services import lesson_service, tymeslot_service, settings_service
 from backend.schemas.lead import normalize_phone_e164
 from backend.services import lead_service
@@ -154,6 +154,7 @@ async def lead_create(
     status: str = Form("new"),
     channel_id: str = Form(""),
     lesson_type: str = Form("in_person"),
+    default_payment_method: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -174,6 +175,7 @@ async def lead_create(
             status=StudentStatus(status),
             channel_id=channel_id.strip() or None,
             lesson_type=LessonType(lesson_type),
+            default_payment_method=PaymentMethod(default_payment_method) if default_payment_method.strip() else None,
         )
         return RedirectResponse(url="/", status_code=303)
     except Exception as e:
@@ -225,6 +227,7 @@ async def lead_update(
     status: str = Form("new"),
     channel_id: str = Form(""),
     lesson_type: str = Form("in_person"),
+    default_payment_method: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
     try:
@@ -246,6 +249,7 @@ async def lead_update(
             status=StudentStatus(status),
             channel_id=channel_id.strip() or None,
             lesson_type=LessonType(lesson_type),
+            default_payment_method=PaymentMethod(default_payment_method) if default_payment_method.strip() else None,
         )
         return RedirectResponse(url="/", status_code=303)
     except Exception as e:
@@ -504,6 +508,8 @@ async def lesson_create(
     cancel_charge: str = Form(""),
     cancel_reason: str = Form(""),
     notify_whatsapp: Optional[str] = Form(None),
+    payment_status: str = Form("unpaid"),
+    payment_method: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
     from datetime import datetime, timezone as _tz
@@ -547,6 +553,8 @@ async def lesson_create(
         cancel_charge=CancelCharge(cancel_charge) if cancel_charge.strip() else None,
         cancel_reason=cancel_reason,
         notify_whatsapp=should_notify,
+        payment_status=PaymentStatus(payment_status) if payment_status.strip() else PaymentStatus.unpaid,
+        payment_method=PaymentMethod(payment_method) if payment_method.strip() else None,
     )
 
     if should_notify and parent_phone:
@@ -594,6 +602,8 @@ async def lesson_update(
     cancel_charge: str = Form(""),
     cancel_reason: str = Form(""),
     notify_whatsapp: Optional[str] = Form(None),
+    payment_status: str = Form("unpaid"),
+    payment_method: str = Form(""),
     db: AsyncSession = Depends(get_db),
 ):
     from datetime import datetime, timezone as _tz
@@ -617,6 +627,8 @@ async def lesson_update(
         cancel_charge=CancelCharge(cancel_charge) if cancel_charge.strip() else None,
         cancel_reason=cancel_reason,
         notify_whatsapp=notify_whatsapp == "1",
+        payment_status=PaymentStatus(payment_status) if payment_status.strip() else PaymentStatus.unpaid,
+        payment_method=PaymentMethod(payment_method) if payment_method.strip() else None,
     )
     redirect_to = request.headers.get("referer") or f"/leads/{student_id}"
     return RedirectResponse(url=redirect_to, status_code=303)
@@ -638,6 +650,21 @@ async def lesson_approve(lesson_id: str, request: Request, db: AsyncSession = De
     # From student detail: go back to student page
     referer = request.headers.get("referer", f"/leads/{lesson.student_id}")
     return RedirectResponse(url=referer, status_code=303)
+
+
+@router.post("/students/{student_id}/lessons/bulk-payment")
+async def lessons_bulk_payment(
+    student_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    from fastapi.responses import JSONResponse
+    body = await request.json()
+    lesson_ids = body.get("lesson_ids") or []
+    method_str = body.get("payment_method") or ""
+    method = PaymentMethod(method_str) if method_str.strip() else None
+    updated = await lesson_service.bulk_mark_paid(db, lesson_ids, method)
+    return JSONResponse({"updated": updated})
 
 
 @router.post("/approvals/approve-selected")
@@ -789,6 +816,39 @@ async def schedule_page(request: Request, month: str = "", db: AsyncSession = De
         "next_month": f"{next_year}-{next_m:02d}",
         "at_max": at_max,
     })
+
+
+# ── Payments ──────────────────────────────────────────────────────────────────
+
+@router.get("/payments", response_class=HTMLResponse)
+async def payments_dashboard(request: Request, db: AsyncSession = Depends(get_db)):
+    from backend.services import payments_service
+    data = await payments_service.get_payments_dashboard(db)
+    await db.commit()
+    return templates.TemplateResponse("payments.html", {"request": request, **data})
+
+
+@router.get("/payments/{student_id}", response_class=HTMLResponse)
+async def student_payments_page(request: Request, student_id: str, db: AsyncSession = Depends(get_db)):
+    from backend.services import payments_service
+    data = await payments_service.get_student_payments(db, student_id)
+    if not data:
+        return RedirectResponse(url="/payments", status_code=303)
+    await db.commit()
+    return templates.TemplateResponse("student_payments.html", {"request": request, **data})
+
+
+@router.post("/students/{student_id}/default-payment-method")
+async def set_default_payment_method(
+    student_id: str,
+    method: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+):
+    from backend.services import payments_service
+    m = PaymentMethod(method) if method.strip() else None
+    await payments_service.set_default_payment_method(db, student_id, m)
+    await db.commit()
+    return RedirectResponse(url=f"/payments/{student_id}", status_code=303)
 
 
 # ── Billing page ───────────────────────────────────────────────────────────────

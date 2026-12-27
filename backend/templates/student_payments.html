@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}תשלומים — {{ student.name }} — CRM{% endblock %}
+{% block content %}
+
+{% set method_labels = {"bit": "ביט", "paybox": "פייבוקס", "cash": "מזומן", "bank_transfer": "העברה", "other": "אחר"} %}
+{% set method_opts = [("", "—"), ("bit", "ביט"), ("paybox", "פייבוקס"), ("cash", "מזומן"), ("bank_transfer", "העברה"), ("other", "אחר")] %}
+{% set pay_colors = {"unpaid": "#f97316", "paid": "#16a34a", "waived": "var(--text-faint)"} %}
+{% set pay_labels = {"unpaid": "לא שולם", "paid": "שולם", "waived": "פטור"} %}
+
+{# Student header card #}
+<div class="card" style="padding:1.125rem; margin-bottom:1rem;">
+  <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
+    <div>
+      <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:0.375rem;">
+        <a href="/payments" style="font-size:0.8125rem; color:var(--text-faint); text-decoration:none;">← תשלומים</a>
+        <span style="color:var(--border);">·</span>
+        <a href="/leads/{{ student.id }}" style="font-size:0.8125rem; color:var(--accent); text-decoration:none;">ליד ›</a>
+      </div>
+      <h2 style="font-size:1.125rem; font-weight:700; color:var(--text); margin-bottom:0.25rem;">{{ student.name }}</h2>
+      <div style="font-size:0.8125rem; color:var(--text-faint);">
+        {% if student.grade %}כיתה {{ student.grade }}{% endif %}
+        {% if student.subject %} · {{ student.subject }}{% endif %}
+        {% if student.phone_e164 %} · {{ student.phone_e164 }}{% endif %}
+      </div>
+    </div>
+    <div style="display:flex; gap:1.5rem; flex-wrap:wrap;">
+      <div style="text-align:center;">
+        <div style="font-size:0.6875rem; color:var(--text-faint); margin-bottom:0.15rem;">חוב פתוח</div>
+        <div style="font-size:1.25rem; font-weight:700; color:#f97316;">{{ total_unpaid | int }}₪</div>
+      </div>
+      <div style="text-align:center;">
+        <div style="font-size:0.6875rem; color:var(--text-faint); margin-bottom:0.15rem;">שולם סה״כ</div>
+        <div style="font-size:1.25rem; font-weight:700; color:#16a34a;">{{ total_paid | int }}₪</div>
+      </div>
+    </div>
+  </div>
+
+  {# Default payment method editor #}
+  <div style="margin-top:0.875rem; padding-top:0.75rem; border-top:1px solid var(--border-light);
+              display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+    <span style="font-size:0.8125rem; color:var(--text-muted);">אמצעי תשלום רגיל:</span>
+    <form method="post" action="/students/{{ student.id }}/default-payment-method"
+          style="display:flex; align-items:center; gap:0.5rem;">
+      <select name="method" class="field" style="width:auto; font-size:0.8125rem; padding:0.25rem 0.5rem;">
+        {% for val, label in method_opts %}
+        <option value="{{ val }}"
+          {% if student.default_payment_method and student.default_payment_method.value == val %}selected
+          {% elif not student.default_payment_method and val == "" %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-sm btn-muted" style="font-size:0.8125rem;">שמור</button>
+    </form>
+  </div>
+</div>
+
+{# Month groups #}
+<div
+  x-data="{
+    selected: [],
+    payMethod: '{{ student.default_payment_method.value if student.default_payment_method else 'bit' }}',
+    toggleSelect(id) { const i = this.selected.indexOf(id); i === -1 ? this.selected.push(id) : this.selected.splice(i, 1); },
+    selectMonthUnpaid(ids) { ids.forEach(id => { if (!this.selected.includes(id)) this.selected.push(id); }); },
+    async markPaid() {
+      if (!this.selected.length) return;
+      const r = await fetch('/students/{{ student.id }}/lessons/bulk-payment', {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ lesson_ids: this.selected, payment_method: this.payMethod })
+      });
+      if (r.ok) location.reload();
+    },
+  }">
+
+  {# Bulk bar — shown when any are selected #}
+  <div x-show="selected.length > 0" x-transition
+       style="position:sticky; top:0.5rem; z-index:10; display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;
+              padding:0.625rem 0.875rem; background:#f0fdf4; border:1px solid #bbf7d0;
+              border-radius:10px; margin-bottom:0.75rem; box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+    <span style="font-size:0.8125rem; color:#15803d; font-weight:600;">
+      נבחרו <span x-text="selected.length"></span> שיעורים
+    </span>
+    <select x-model="payMethod" class="field" style="width:auto; font-size:0.8125rem; padding:0.25rem 0.5rem;">
+      <option value="bit">ביט</option>
+      <option value="paybox">פייבוקס</option>
+      <option value="cash">מזומן</option>
+      <option value="bank_transfer">העברה</option>
+      <option value="other">אחר</option>
+    </select>
+    <button @click="markPaid()" class="btn btn-sm"
+      style="background:#16a34a; color:#fff; border-color:#16a34a; font-size:0.8125rem;">
+      סמן שולם
+    </button>
+    <button @click="selected = []" class="btn btn-sm btn-muted" style="font-size:0.8125rem;">ביטול</button>
+  </div>
+
+  {% for group in month_groups %}
+  <div class="card" style="padding:1rem; margin-bottom:0.75rem;">
+    {# Month header #}
+    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.625rem; flex-wrap:wrap; gap:0.5rem;">
+      <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+        <span style="font-size:0.9375rem; font-weight:600; color:var(--text);">{{ group.label }}</span>
+        <span style="font-size:0.75rem; color:var(--text-faint);">{{ group.lessons | length }} שיעורים · {{ group.total | int }}₪</span>
+        {% if group.unpaid_count > 0 %}
+        <span style="font-size:0.6875rem; padding:0.125rem 0.4rem; border-radius:999px;
+                     border:1px solid #f97316; color:#f97316;">{{ group.unpaid_count }} לא שולמו</span>
+        {% else %}
+        <span style="font-size:0.6875rem; padding:0.125rem 0.4rem; border-radius:999px;
+                     border:1px solid #16a34a; color:#16a34a;">שולם ✓</span>
+        {% endif %}
+      </div>
+      {% if group.unpaid_count > 0 %}
+      {% set unpaid_ids = group.lessons | selectattr('payment_status.value', 'equalto', 'unpaid') | map(attribute='id') | list %}
+      <button @click="selectMonthUnpaid({{ unpaid_ids | tojson }})"
+        class="btn btn-sm" style="font-size:0.8125rem; background:#dcfce7; color:#15803d; border-color:#bbf7d0;">
+        בחר כל לא שולמו
+      </button>
+      {% endif %}
+    </div>
+
+    {# Lesson rows #}
+    <div style="display:flex; flex-direction:column; gap:0.3rem;">
+      {% for lesson in group.lessons %}
+      {% set lesson_ist = lesson.scheduled_at | to_ist %}
+      <div style="display:flex; align-items:center; gap:0.5rem 0.75rem; padding:0.5rem 0.625rem;
+                  background:var(--surface-2); border-radius:8px; flex-wrap:wrap;"
+           :style="selected.includes('{{ lesson.id }}') ? 'outline:2px solid #16a34a;' : ''">
+        <input type="checkbox"
+          :checked="selected.includes('{{ lesson.id }}')"
+          @change="toggleSelect('{{ lesson.id }}')"
+          style="width:1rem; height:1rem; accent-color:#16a34a; cursor:pointer; flex-shrink:0;">
+        <span style="font-size:0.875rem; font-weight:600; color:var(--text); white-space:nowrap; min-width:3.5rem;" dir="ltr">
+          {{ lesson_ist.strftime("%d/%m/%y") }}
+        </span>
+        <span style="font-size:0.8125rem; color:var(--text-faint); white-space:nowrap;" dir="ltr">
+          {{ lesson_ist.strftime("%H:%M") }}
+        </span>
+        <span style="font-size:0.75rem; color:var(--text-faint);">{{ lesson.duration_minutes }} דק׳</span>
+        <span style="font-size:0.875rem; color:var(--text); font-weight:500;">
+          {{ (lesson.lesson_rate or student.lesson_rate or 0) | int }}₪
+        </span>
+        <span style="font-size:0.6875rem; padding:0.125rem 0.4rem; border-radius:999px; white-space:nowrap;
+                     border:1px solid {{ pay_colors[lesson.payment_status.value] }};
+                     color:{{ pay_colors[lesson.payment_status.value] }};">
+          {{ pay_labels[lesson.payment_status.value] }}
+          {% if lesson.payment_method %} · {{ method_labels.get(lesson.payment_method.value, '') }}{% endif %}
+        </span>
+        {% if lesson.notes %}
+        <span style="font-size:0.75rem; color:var(--text-faint); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+          {{ lesson.notes | truncate(40, true, '…') }}
+        </span>
+        {% endif %}
+        <a href="#" onclick="htmx.ajax('GET', '/lessons/{{ lesson.id }}/edit', {target:'#modal-body', swap:'innerHTML'}); window.dispatchEvent(new CustomEvent('open-modal')); return false;"
+           class="btn btn-muted btn-sm" style="font-size:0.75rem; margin-right:auto;" onclick="event.stopPropagation()">עריכה</a>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+
+  {% if not month_groups %}
+  <div class="card" style="padding:2rem; text-align:center; color:var(--text-faint);">
+    אין שיעורים שהושלמו עדיין
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

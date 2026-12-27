@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from datetime import timezone
 
-from backend.models.lead import Channel, LessonType, Note, NoteKind, NoteSeverity, Parent, PaymentType, Source, Student, StudentStatus
+from backend.models.lead import Channel, LessonType, Note, NoteKind, NoteSeverity, Parent, PaymentMethod, PaymentType, Source, Student, StudentStatus
 from backend.schemas.lead import LeadPayload
 
 _SEVERITY_ORDER = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
@@ -127,6 +127,7 @@ async def create_lead_manual(
     status: StudentStatus = StudentStatus.new,
     channel_id: Optional[str] = None,
     lesson_type: LessonType = LessonType.in_person,
+    default_payment_method: Optional[PaymentMethod] = None,
 ) -> dict:
     async with db.begin():
         src_result = await db.execute(select(Source).where(Source.id == source_id))
@@ -160,6 +161,7 @@ async def create_lead_manual(
             lesson_type=lesson_type,
             status=status,
             channel_id=channel_id or None,
+            default_payment_method=default_payment_method,
         )
         db.add(student)
         await db.flush()
@@ -200,6 +202,7 @@ async def update_lead(
     status: StudentStatus = StudentStatus.new,
     channel_id: Optional[str] = None,
     lesson_type: LessonType = LessonType.in_person,
+    default_payment_method: Optional[PaymentMethod] = None,
 ) -> None:
     async with db.begin():
         s_result = await db.execute(select(Student).where(Student.id == student_id))
@@ -245,6 +248,7 @@ async def update_lead(
         student.status = status
         student.source_id = source_id
         student.channel_id = channel_id or None
+        student.default_payment_method = default_payment_method
 
 
 async def delete_lead(db: AsyncSession, student_id: str) -> None:

@@ -123,6 +123,17 @@
           <input type="text" name="address" value="{{ student.address or '' if student else '' }}"
             class="field">
         </div>
+        <div>
+          <label class="field-label">אמצעי תשלום רגיל</label>
+          {% set method_opts = [("", "—"), ("bit", "ביט"), ("paybox", "פייבוקס"), ("cash", "מזומן"), ("bank_transfer", "העברה"), ("other", "אחר")] %}
+          <select name="default_payment_method" class="field">
+            {% for val, label in method_opts %}
+            <option value="{{ val }}"
+              {% if student and student.default_payment_method and student.default_payment_method.value == val %}selected
+              {% elif not student and val == "" %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
         <div style="grid-column:span 2;">
           <label class="field-label">הערות</label>
           <textarea name="notes" rows="2" class="field" style="resize:none;">{{ student.notes or '' if student else '' }}</textarea>

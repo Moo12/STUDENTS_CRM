@@ -87,6 +87,20 @@ class NoteSeverity(str, PyEnum):
     urgent = "urgent"
 
 
+class PaymentStatus(str, PyEnum):
+    unpaid = "unpaid"
+    paid   = "paid"
+    waived = "waived"
+
+
+class PaymentMethod(str, PyEnum):
+    cash          = "cash"
+    bit           = "bit"
+    paybox        = "paybox"
+    bank_transfer = "bank_transfer"
+    other         = "other"
+
+
 class Source(Base):
     __tablename__ = "sources"
 
@@ -155,6 +169,9 @@ class Student(Base):
     lesson_rate: Mapped[Optional[float]] = mapped_column(Numeric(10, 2), nullable=True)
     lesson_type: Mapped[LessonType] = mapped_column(
         Enum(LessonType, name="lesson_type"), default=LessonType.in_person, nullable=False
+    )
+    default_payment_method: Mapped[Optional[PaymentMethod]] = mapped_column(
+        Enum(PaymentMethod, name="payment_method_student"), nullable=True
     )
     custom_metadata: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -248,6 +265,13 @@ class Lesson(Base):
     notify_whatsapp: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, server_default="1")
     tymeslot_booking_id: Mapped[Optional[str]] = mapped_column(String, unique=True, nullable=True)
     zoom_link: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    payment_status: Mapped[PaymentStatus] = mapped_column(
+        Enum(PaymentStatus, name="payment_status"),
+        default=PaymentStatus.unpaid, nullable=False, server_default="unpaid",
+    )
+    payment_method: Mapped[Optional[PaymentMethod]] = mapped_column(
+        Enum(PaymentMethod, name="payment_method"), nullable=True
+    )
     reminder_sent_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     extra: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

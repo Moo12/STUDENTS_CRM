@@ -4,7 +4,7 @@ from typing import Optional
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.models.lead import CancelCharge, CancelInitiator, Lesson, LessonLocation, LessonStatus, Parent, RecurringSchedule, Student
+from backend.models.lead import CancelCharge, CancelInitiator, Lesson, LessonLocation, LessonStatus, Parent, PaymentMethod, PaymentStatus, RecurringSchedule, Student
 
 SCHEDULE_HORIZON_WEEKS = 8
 
@@ -186,6 +186,8 @@ async def create_lesson(
     cancel_charge: Optional[CancelCharge] = None,
     cancel_reason: Optional[str] = None,
     notify_whatsapp: bool = True,
+    payment_status: PaymentStatus = PaymentStatus.unpaid,
+    payment_method: Optional[PaymentMethod] = None,
 ) -> Lesson:
     is_canceled = status == LessonStatus.canceled
     async with db.begin():
@@ -202,6 +204,8 @@ async def create_lesson(
             cancel_charge=cancel_charge if is_canceled else None,
             cancel_reason=cancel_reason.strip() if (is_canceled and cancel_reason) else None,
             notify_whatsapp=notify_whatsapp,
+            payment_status=payment_status,
+            payment_method=payment_method,
         )
         db.add(lesson)
         await db.flush()
@@ -222,6 +226,8 @@ async def update_lesson(
     cancel_charge: Optional[CancelCharge] = None,
     cancel_reason: Optional[str] = None,
     notify_whatsapp: bool = True,
+    payment_status: PaymentStatus = PaymentStatus.unpaid,
+    payment_method: Optional[PaymentMethod] = None,
 ) -> Lesson:
     is_canceled = status == LessonStatus.canceled
     async with db.begin():
@@ -240,7 +246,23 @@ async def update_lesson(
         lesson.cancel_charge = cancel_charge if is_canceled else None
         lesson.cancel_reason = cancel_reason.strip() if (is_canceled and cancel_reason) else None
         lesson.notify_whatsapp = notify_whatsapp
+        lesson.payment_status = payment_status
+        lesson.payment_method = payment_method
     return lesson
+
+
+async def bulk_mark_paid(
+    db: AsyncSession,
+    lesson_ids: list[str],
+    payment_method: Optional[PaymentMethod],
+) -> int:
+    async with db.begin():
+        result = await db.execute(select(Lesson).where(Lesson.id.in_(lesson_ids)))
+        lessons = result.scalars().all()
+        for lesson in lessons:
+            lesson.payment_status = PaymentStatus.paid
+            lesson.payment_method = payment_method
+    return len(lessons)
 
 
 async def delete_lesson(db: AsyncSession, lesson_id: str) -> str:

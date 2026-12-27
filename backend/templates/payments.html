@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}תשלומים — CRM{% endblock %}
+{% block content %}
+
+{% set method_labels = {"bit": "ביט", "paybox": "פייבוקס", "cash": "מזומן", "bank_transfer": "העברה", "other": "אחר"} %}
+
+{# Summary bar #}
+<div class="card" style="padding:1.125rem; margin-bottom:1rem;">
+  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.875rem; flex-wrap:wrap; gap:0.5rem;">
+    <span class="label-section">תשלומים</span>
+    <a href="/" class="btn btn-muted btn-sm">← ראשי</a>
+  </div>
+
+  <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(10rem, 1fr)); gap:0.75rem; margin-bottom:0.875rem;">
+    <div style="background:var(--surface-2); border-radius:10px; padding:0.875rem;">
+      <div style="font-size:0.6875rem; color:var(--text-faint); margin-bottom:0.25rem;">חוב כולל</div>
+      <div style="font-size:1.375rem; font-weight:700; color:#f97316;">{{ total_unpaid | int }}₪</div>
+    </div>
+    <div style="background:var(--surface-2); border-radius:10px; padding:0.875rem;">
+      <div style="font-size:0.6875rem; color:var(--text-faint); margin-bottom:0.25rem;">לא שולם החודש</div>
+      <div style="font-size:1.375rem; font-weight:700; color:var(--text);">{{ unpaid_this_month | int }}₪</div>
+    </div>
+    <div style="background:var(--surface-2); border-radius:10px; padding:0.875rem;">
+      <div style="font-size:0.6875rem; color:var(--text-faint); margin-bottom:0.25rem;">נגבה החודש</div>
+      <div style="font-size:1.375rem; font-weight:700; color:#16a34a;">{{ collected_this_month | int }}₪</div>
+    </div>
+    <div style="background:var(--surface-2); border-radius:10px; padding:0.875rem;">
+      <div style="font-size:0.6875rem; color:var(--text-faint); margin-bottom:0.25rem;">תלמידים עם חוב</div>
+      <div style="font-size:1.375rem; font-weight:700; color:var(--text);">{{ students_with_debt_count }}</div>
+    </div>
+  </div>
+
+  {% if method_totals %}
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; padding-top:0.25rem; border-top:1px solid var(--border-light);">
+    <span style="font-size:0.75rem; color:var(--text-faint); align-self:center;">נגבה החודש לפי אמצעי:</span>
+    {% for method, amount in method_totals.items() %}
+    <span style="font-size:0.75rem; padding:0.2rem 0.6rem; border-radius:999px;
+                 background:var(--surface-3); color:var(--text-muted);">
+      {{ method_labels.get(method, method) }} {{ amount | int }}₪
+    </span>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+{# Student debt table #}
+{% if students %}
+<div class="card" style="padding:1.125rem;">
+  <div style="display:flex; flex-direction:column; gap:0.375rem;">
+    {% for item in students %}
+    <a href="/payments/{{ item.student.id }}"
+       style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem;
+              padding:0.75rem; background:var(--surface-2); border-radius:9px;
+              border:1px solid var(--border-light); text-decoration:none; color:inherit;"
+       onmouseover="this.style.background='var(--surface-3)'"
+       onmouseout="this.style.background='var(--surface-2)'">
+      <div style="display:flex; align-items:center; gap:0.75rem; flex:1; min-width:0; flex-wrap:wrap;">
+        <span style="font-size:0.9375rem; font-weight:600; color:var(--text);">{{ item.student.name }}</span>
+        {% if item.student.grade %}<span style="font-size:0.75rem; color:var(--text-faint);">כיתה {{ item.student.grade }}</span>{% endif %}
+        {% if item.student.subject %}<span style="font-size:0.75rem; color:var(--text-faint);">{{ item.student.subject }}</span>{% endif %}
+        <span style="font-size:0.75rem; color:var(--text-faint);">{{ item.unpaid_count }} שיעורים</span>
+        {% if item.student.default_payment_method %}
+        <span style="font-size:0.6875rem; padding:0.125rem 0.4rem; border-radius:999px;
+                     border:1px solid var(--border); color:var(--text-muted);">
+          {{ method_labels.get(item.student.default_payment_method.value, '') }}
+        </span>
+        {% endif %}
+      </div>
+      <div style="display:flex; align-items:center; gap:0.75rem; flex-shrink:0;">
+        <span style="font-size:1rem; font-weight:700; color:#f97316;">{{ item.total_owed | int }}₪</span>
+        <span style="font-size:0.6875rem; color:var(--text-faint);" dir="ltr">
+          מאז {{ (item.oldest_unpaid | to_ist).strftime("%d/%m/%y") }}
+        </span>
+        <span class="btn btn-muted btn-sm">פרטים ›</span>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
+<div class="card" style="padding:2rem; text-align:center; color:var(--text-faint);">
+  אין חובות פתוחים — הכל שולם ✓
+</div>
+{% endif %}
+
+{% endblock %}

@@ -132,6 +132,32 @@
       <textarea name="notes" rows="2" class="field" style="resize:none;">{{ lesson.notes or '' if lesson else '' }}</textarea>
     </div>
 
+    {# Payment #}
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.625rem;">
+      <div>
+        <label class="field-label">סטטוס תשלום</label>
+        {% set pay_labels = [("unpaid", "לא שולם"), ("paid", "שולם"), ("waived", "פטור")] %}
+        <select name="payment_status" class="field">
+          {% for val, label in pay_labels %}
+          <option value="{{ val }}"
+            {% if lesson and lesson.payment_status.value == val %}selected
+            {% elif not lesson and val == "unpaid" %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="field-label">אמצעי תשלום</label>
+        {% set method_labels = [("", "—"), ("bit", "ביט"), ("paybox", "פייבוקס"), ("cash", "מזומן"), ("bank_transfer", "העברה"), ("other", "אחר")] %}
+        <select name="payment_method" class="field">
+          {% for val, label in method_labels %}
+          <option value="{{ val }}"
+            {% if lesson and lesson.payment_method and lesson.payment_method.value == val %}selected
+            {% elif not lesson and val == "" %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
     {# WhatsApp toggle #}
     <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer; padding:0.25rem 0;">
       <input type="checkbox" name="notify_whatsapp" value="1"

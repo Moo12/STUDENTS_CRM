@@ -440,6 +440,7 @@
             {% endif %}
           </a>
           <a href="/billing" class="nav-link {% if request.url.path == '/billing' %}nav-link-active{% endif %}">חיובים</a>
+          <a href="/payments" class="nav-link {% if request.url.path.startswith('/payments') %}nav-link-active{% endif %}">תשלומים</a>
           <a href="/admin/sources" class="nav-link {% if request.url.path == '/admin/sources' %}nav-link-active{% endif %}">מקורות</a>
           <a href="/admin/channels" class="nav-link {% if request.url.path == '/admin/channels' %}nav-link-active{% endif %}">ערוצים</a>
           <a href="/admin/notifications" class="nav-link {% if request.url.path == '/admin/notifications' %}nav-link-active{% endif %}">הגדרות</a>
