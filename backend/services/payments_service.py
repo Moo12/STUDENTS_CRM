@@ -1,16 +1,20 @@
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from backend.models.lead import Lesson, LessonStatus, Parent, PaymentMethod, PaymentStatus, PaymentType, Source, Student
 
 
+def _lesson_amount(lesson: Lesson, student_rate) -> float:
+    rate = float(lesson.lesson_rate or student_rate or 0)
+    return rate * lesson.duration_minutes / 60
+
+
 async def get_payments_dashboard(db: AsyncSession) -> dict:
-    """Aggregate unpaid lessons for all direct-pay students."""
-    result = await db.execute(
+    result = await db.execute
         select(Student, Parent, Source)
         .join(Parent, Student.parent_id == Parent.id)
         .join(Source, Student.source_id == Source.id)
@@ -28,7 +32,7 @@ async def get_payments_dashboard(db: AsyncSession) -> dict:
         select(Lesson).where(
             Lesson.student_id.in_(student_ids),
             Lesson.status == LessonStatus.completed,
-        ).order_by(Lesson.scheduled_at)
+        ).order_by(Lesson.scheduled_at.desc())
     )
     lessons = lessons_result.scalars().all()
 
@@ -46,7 +50,7 @@ async def get_payments_dashboard(db: AsyncSession) -> dict:
         s, p, src = student_map[student_id]
         oldest = min(l.scheduled_at for l in unpaid)
         total_owed = sum(
-            float(l.lesson_rate or s.lesson_rate or 0) for l in unpaid
+            _lesson_amount(l, s.lesson_rate) for l in unpaid
         )
         students_with_debt.append({
             "student": s,
@@ -64,13 +68,13 @@ async def get_payments_dashboard(db: AsyncSession) -> dict:
 
     total_unpaid = sum(x["total_owed"] for x in students_with_debt)
     unpaid_this_month = sum(
-        float(l.lesson_rate or student_map[l.student_id][0].lesson_rate or 0)
+        _lesson_amount(l, student_map[l.student_id][0].lesson_rate)
         for l in lessons
         if l.payment_status == PaymentStatus.unpaid
         and l.scheduled_at.replace(tzinfo=timezone.utc) >= month_start
     )
     collected_this_month = sum(
-        float(l.lesson_rate or student_map[l.student_id][0].lesson_rate or 0)
+        _lesson_amount(l, student_map[l.student_id][0].lesson_rate)
         for l in lessons
         if l.payment_status == PaymentStatus.paid
         and l.scheduled_at.replace(tzinfo=timezone.utc) >= month_start
@@ -81,8 +85,18 @@ async def get_payments_dashboard(db: AsyncSession) -> dict:
     for l in lessons:
         if l.payment_status == PaymentStatus.paid and l.scheduled_at.replace(tzinfo=timezone.utc) >= month_start:
             method = l.payment_method.value if l.payment_method else "other"
-            rate = float(l.lesson_rate or student_map[l.student_id][0].lesson_rate or 0)
+            rate = _lesson_amount(l, student_map[l.student_id][0].lesson_rate)
             method_totals[method] = method_totals.get(method, 0) + rate
+
+    # Payment history — all completed lessons sorted recent-first
+    payment_history = [
+        {
+            "lesson": l,
+            "student": student_map[l.student_id][0],
+            "amount": _lesson_amount(l, student_map[l.student_id][0].lesson_rate),
+        }
+        for l in lessons
+    ]
 
     return {
         "students": students_with_debt,
@@ -91,6 +105,7 @@ async def get_payments_dashboard(db: AsyncSession) -> dict:
         "collected_this_month": collected_this_month,
         "students_with_debt_count": len(students_with_debt),
         "method_totals": method_totals,
+        "payment_history": payment_history,
     }
 
 
@@ -126,8 +141,8 @@ async def get_student_payments(db: AsyncSession, student_id: str) -> Optional[di
     month_groups = []
     for key in sorted(months.keys(), reverse=True):
         m_lessons = months[key]
-        total = sum(float(l.lesson_rate or student.lesson_rate or 0) for l in m_lessons)
-        paid = sum(float(l.lesson_rate or student.lesson_rate or 0) for l in m_lessons if l.payment_status == PaymentStatus.paid)
+        total = sum(_lesson_amount(l, student.lesson_rate) for l in m_lessons)
+        paid = sum(_lesson_amount(l, student.lesson_rate) for l in m_lessons if l.payment_status == PaymentStatus.paid)
         unpaid_count = sum(1 for l in m_lessons if l.payment_status == PaymentStatus.unpaid)
         dt = datetime.strptime(key, "%Y-%m")
         month_groups.append({
@@ -140,11 +155,11 @@ async def get_student_payments(db: AsyncSession, student_id: str) -> Optional[di
         })
 
     total_unpaid = sum(
-        float(l.lesson_rate or student.lesson_rate or 0)
+        _lesson_amount(l, student.lesson_rate)
         for l in lessons if l.payment_status == PaymentStatus.unpaid
     )
     total_paid = sum(
-        float(l.lesson_rate or student.lesson_rate or 0)
+        _lesson_amount(l, student.lesson_rate)
         for l in lessons if l.payment_status == PaymentStatus.paid
     )
 
@@ -177,6 +192,7 @@ def _empty_dashboard() -> dict:
         "collected_this_month": 0,
         "students_with_debt_count": 0,
         "method_totals": {},
+        "payment_history": [],
     }
 
 

@@ -135,7 +135,7 @@
         </span>
         <span style="font-size:0.75rem; color:var(--text-faint);">{{ lesson.duration_minutes }} דק׳</span>
         <span style="font-size:0.875rem; color:var(--text); font-weight:500;">
-          {{ (lesson.lesson_rate or student.lesson_rate or 0) | int }}₪
+          {{ ((lesson.lesson_rate or student.lesson_rate or 0) * lesson.duration_minutes / 60) | int }}₪
         </span>
         <span style="font-size:0.6875rem; padding:0.125rem 0.4rem; border-radius:999px; white-space:nowrap;
                      border:1px solid {{ pay_colors[lesson.payment_status.value] }};
