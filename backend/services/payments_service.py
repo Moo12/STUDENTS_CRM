@@ -14,7 +14,7 @@ def _lesson_amount(lesson: Lesson, student_rate) -> float:
 
 
 async def get_payments_dashboard(db: AsyncSession) -> dict:
-    result = await db.execute
+    result = await db.execute(
         select(Student, Parent, Source)
         .join(Parent, Student.parent_id == Parent.id)
         .join(Source, Student.source_id == Source.id)
