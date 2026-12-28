@@ -158,21 +158,16 @@ async def _resolve_student(
     parent = await _get_or_create_parent(db, attendee_name or "Unknown", phone_e164, attendee_email)
     name_lower = attendee_name.strip().lower()
 
-    tymeslot_result = await db.execute(
-        select(Student).where(Student.parent_id == parent.id, Student.source_id == source.id)
-    )
-    student = tymeslot_result.scalar_one_or_none()
-
-    if student is None:
-        all_result = await db.execute(select(Student).where(Student.parent_id == parent.id))
-        existing = all_result.scalars().all()
-        if existing:
-            student = (
-                next((s for s in existing if s.name.lower() == name_lower), None)
-                or (existing[0] if len(existing) == 1 else None)
-            )
-            if student:
-                logger.info("tymeslot: matched student=%s via parent.phone_e164=%s", student.id, phone_e164)
+    all_result = await db.execute(select(Student).where(Student.parent_id == parent.id))
+    existing = all_result.scalars().all()
+    student = None
+    if existing:
+        student = (
+            next((s for s in existing if s.name.lower() == name_lower), None)
+            or (existing[0] if len(existing) == 1 else None)
+        )
+        if student:
+            logger.info("tymeslot: matched student=%s via parent.phone_e164=%s", student.id, phone_e164)
 
     # 3. Create new student
     if student is None:

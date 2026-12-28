@@ -2,6 +2,7 @@ import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,6 +12,7 @@ from backend.models.lead import (
     LessonLocation,
     LessonStatus,
     Parent,
+    RecurringSchedule,
     Source,
     Student,
     StudentStatus,
@@ -18,6 +20,8 @@ from backend.models.lead import (
 from backend.schemas.api import GcalWebhookPayload
 from backend.schemas.lead import normalize_phone_e164
 from backend.services.tymeslot_service import _resolve_student
+
+_ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +38,38 @@ async def _get_or_create_gcal_source(db: AsyncSession) -> Source:
         db.add(source)
         await db.flush()
     return source
+
+
+async def _get_or_create_recurring_schedule(
+    db: AsyncSession, student_id: str, scheduled_at: datetime, duration_minutes: int
+) -> RecurringSchedule:
+    """Find an existing RecurringSchedule for this student+weekday+time, or create one."""
+    ist = scheduled_at.astimezone(_ISRAEL_TZ)
+    # Israeli weekday: Sun=0 … Sat=6  (Python: Mon=0 … Sun=6)
+    weekday = (ist.weekday() + 1) % 7
+    lesson_time = ist.strftime("%H:%M")
+
+    result = await db.execute(
+        select(RecurringSchedule).where(
+            RecurringSchedule.student_id == student_id,
+            RecurringSchedule.weekday == weekday,
+            RecurringSchedule.lesson_time == lesson_time,
+            RecurringSchedule.ends_on.is_(None),
+        )
+    )
+    schedule = result.scalar_one_or_none()
+    if schedule is None:
+        schedule = RecurringSchedule(
+            student_id=student_id,
+            weekday=weekday,
+            lesson_time=lesson_time,
+            duration_minutes=duration_minutes,
+            starts_on=ist.replace(tzinfo=None),
+        )
+        db.add(schedule)
+        await db.flush()
+        logger.info("gcal: created recurring_schedule=%s student=%s %s %s", schedule.id, student_id, weekday, lesson_time)
+    return schedule
 
 
 async def _find_lesson_by_gcal_id(db: AsyncSession, gcal_event_id: str) -> Lesson | None:
@@ -198,6 +234,13 @@ async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) ->
             )
             return
 
+    schedule_id = None
+    if is_recurring_instance and scheduled_at:
+        schedule = await _get_or_create_recurring_schedule(
+            db, student.id, scheduled_at, payload.duration or 60
+        )
+        schedule_id = schedule.id
+
     lesson = Lesson(
         student_id=student.id,
         scheduled_at=scheduled_at or datetime.now(timezone.utc),
@@ -209,6 +252,7 @@ async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) ->
         zoom_link=payload.zoom_url,
         notes=" | ".join(filter(None, [payload.student_name, payload.zoom_url if is_online else None])) or None,
         extra={"source": "gcal", "lesson_type": payload.lesson_type},
+        schedule_id=schedule_id,
     )
     db.add(lesson)
     await db.flush()
