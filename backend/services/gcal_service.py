@@ -1,4 +1,5 @@
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -115,10 +116,14 @@ async def handle_gcal_event(db: AsyncSession, payload: GcalWebhookPayload) -> No
 
 
 async def _handle_gcal_booking(db: AsyncSession, payload: GcalWebhookPayload) -> None:
-    # Prefer the Tymeslot booking UID (from iCalUID) as the idempotency key so the
-    # Tymeslot webhook's own check finds the same lesson and skips it, preventing
-    # double-creation when both webhooks fire for the same student booking.
-    booking_key = payload.tymeslot_uid or payload.gcal_event_id
+    gcal_id = payload.gcal_event_id or ""
+    # Recurring instances have IDs like baseId_YYYYMMDDTHHMMSSZ — each is unique.
+    # They all share the same iCalUID (tymeslot_uid), so using it as the booking key
+    # would cause every occurrence after the first to be silently dropped.
+    # For single events, prefer tymeslot_uid so the GCal and Tymeslot webhooks
+    # deduplicate correctly when both fire for the same student booking.
+    is_recurring_instance = bool(re.search(r'_[A-Z0-9]+T\d{6}Z$', gcal_id))
+    booking_key = gcal_id if is_recurring_instance else (payload.tymeslot_uid or gcal_id)
 
     if booking_key:
         if await _find_lesson_by_gcal_id(db, booking_key):
